@@ -9,10 +9,14 @@ import {
   Dimensions,
   ProgressBarAndroid,
 } from 'react-native';
+import MealLogger from './MealLogger';
+import WaterIntake from './WaterIntake';
 
 export default function Dashboard({ userGoals }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [selectedDay, setSelectedDay] = useState(0);
+  const [dailyMeals, setDailyMeals] = useState([]);
+  const [waterIntake, setWaterIntake] = useState(0);
 
   // Mock daily data
   const [dailyData] = useState({
@@ -21,7 +25,6 @@ export default function Dashboard({ userGoals }) {
     caloriesTarget: userGoals?.calories || 2200,
     proteinIntake: 120,
     proteinGoal: userGoals?.protein || 150,
-    waterIntake: 2.5,
     waterGoal: userGoals?.water || 3.5,
     stepsCount: 8432,
     stepsGoal: userGoals?.steps || 10000,
@@ -105,6 +108,19 @@ export default function Dashboard({ userGoals }) {
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
+            style={[styles.tab, activeTab === 'meals' && styles.tabActive]}
+            onPress={() => setActiveTab('meals')}
+          >
+            <Text
+              style={[
+                styles.tabText,
+                activeTab === 'meals' && styles.tabTextActive,
+              ]}
+            >
+              Meals
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
             style={[styles.tab, activeTab === 'checklist' && styles.tabActive]}
             onPress={() => setActiveTab('checklist')}
           >
@@ -170,13 +186,11 @@ export default function Dashboard({ userGoals }) {
             />
 
             {/* Water Intake */}
-            <MetricCard
-              icon="💧"
-              title="Water Intake"
-              current={dailyData.waterIntake}
-              target={dailyData.waterGoal}
-              unit="L"
-              color={getProgressColor(dailyData.waterIntake, dailyData.waterGoal)}
+            <WaterIntake
+              userWeight={dailyData.weight}
+              activityLevel={userGoals?.activityLevel || 1.55}
+              currentIntake={waterIntake}
+              onIntakeChange={setWaterIntake}
             />
 
             {/* Steps Progress */}
@@ -269,6 +283,15 @@ export default function Dashboard({ userGoals }) {
           </View>
         )}
 
+        {/* Meals Tab */}
+        {activeTab === 'meals' && (
+          <MealLogger 
+            userGoals={userGoals}
+            onMealAdded={(meals) => setDailyMeals(meals)}
+            dailyMeals={dailyMeals}
+          />
+        )}
+
         {/* Checklist Tab */}
         {activeTab === 'checklist' && (
           <View style={styles.tabContent}>
@@ -287,10 +310,10 @@ export default function Dashboard({ userGoals }) {
               <ChecklistItem
                 icon="💧"
                 title={`Water Goal (${dailyData.waterGoal}L)`}
-                description={`Current: ${dailyData.waterIntake}L`}
-                completed={dailyData.waterIntake >= dailyData.waterGoal}
+                description={`Current: ${waterIntake}L`}
+                completed={waterIntake >= dailyData.waterGoal}
                 progress={getProgressPercentage(
-                  dailyData.waterIntake,
+                  waterIntake,
                   dailyData.waterGoal
                 )}
               />
