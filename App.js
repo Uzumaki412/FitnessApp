@@ -1,12 +1,29 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { useState } from 'react';
+import OnboardingFlow from './components/OnboardingFlow';
+import Dashboard from './components/Dashboard';
 
 export default function App() {
+  const [onboardingComplete, setOnboardingComplete] = useState(false);
+  const [userGoals, setUserGoals] = useState(null);
+
+  const handleOnboardingComplete = (goals) => {
+    setUserGoals(goals);
+    setOnboardingComplete(true);
+    // Here you would typically save the data to AsyncStorage or a backend
+    console.log('Onboarding completed with goals:', goals);
+  };
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.js to start working on your app!</Text>
+    <>
+      {!onboardingComplete ? (
+        <OnboardingFlow onComplete={handleOnboardingComplete} />
+      ) : (
+        <Dashboard userGoals={userGoals} />
+      )}
       <StatusBar style="auto" />
-    </View>
+    </>
   );
 }
 
