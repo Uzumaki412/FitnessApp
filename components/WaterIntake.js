@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  StyleSheet,
   Text,
   View,
   TouchableOpacity,
@@ -8,6 +7,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { calculateWaterIntake } from '../utils/calculator';
+import { waterIntakeStyles } from '../utils/styles';
 
 export default function WaterIntake({ 
   userWeight = 75, 
@@ -165,146 +165,4 @@ export default function WaterIntake({
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 16,
-  },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 4,
-  },
-  goalText: {
-    fontSize: 12,
-    color: '#999',
-    marginTop: 4,
-  },
-  intakeDisplay: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  intakeValue: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#2196F3',
-  },
-  intakeUnit: {
-    fontSize: 14,
-    color: '#666',
-    marginTop: -4,
-  },
-  progressBarContainer: {
-    marginBottom: 12,
-  },
-  progressBar: {
-    height: 12,
-    borderRadius: 6,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 6,
-  },
-  statsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#f0f0f0',
-  },
-  statBox: {
-    alignItems: 'center',
-    flex: 1,
-  },
-  statLabel: {
-    fontSize: 11,
-    color: '#999',
-    marginBottom: 4,
-    textTransform: 'uppercase',
-  },
-  statValue: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#333',
-  },
-  buttonContainer: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 12,
-  },
-  quickButton: {
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#2196F3',
-  },
-  buttonSmall: {
-    flex: 0.8,
-  },
-  buttonLarge: {
-    flex: 1.2,
-    backgroundColor: '#1976D2',
-  },
-  buttonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  actionButtonContainer: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 12,
-  },
-  actionButton: {
-    flex: 1,
-    borderRadius: 8,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: '#e0e0e0',
-    backgroundColor: '#f9f9f9',
-  },
-  resetButton: {
-    borderColor: '#FF6B6B',
-    backgroundColor: '#FFE6E6',
-  },
-  actionButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#666',
-  },
-  resetButtonText: {
-    color: '#FF6B6B',
-  },
-  achievementContainer: {
-    backgroundColor: '#E8F5E9',
-    borderRadius: 8,
-    padding: 12,
-    alignItems: 'center',
-    borderLeftWidth: 4,
-    borderLeftColor: '#4CAF50',
-  },
-  achievementText: {
-    fontSize: 13,
-    color: '#2E7D32',
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-});
+const styles = waterIntakeStyles;
