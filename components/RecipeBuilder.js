@@ -12,6 +12,7 @@ import {
   FlatList,
 } from 'react-native';
 import { recipeBuilderStyles } from '../utils/styles';
+import { useTheme } from '../contexts/ThemeContext';
 
 export default function RecipeBuilder({
   savedRecipes = [],
@@ -19,6 +20,7 @@ export default function RecipeBuilder({
   onRecipeSelected,
   availableFoods = [],
 }) {
+  const { colors, isDarkMode } = useTheme();
   const [showRecipeModal, setShowRecipeModal] = useState(false);
   const [recipeName, setRecipeName] = useState('');
   const [ingredients, setIngredients] = useState([]);
@@ -130,23 +132,23 @@ export default function RecipeBuilder({
   const totals = calculateTotals();
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Recipe Builder & Saved Recipes Buttons */}
       <View style={styles.buttonGroup}>
         <TouchableOpacity
-          style={[styles.headerButton, styles.primaryButton]}
+          style={[styles.headerButton, styles.primaryButton, { backgroundColor: colors.primary }]}
           onPress={() => {
             resetForm();
             setShowRecipeModal(true);
           }}
         >
-          <Text style={styles.buttonText}>📝 Create Recipe</Text>
+          <Text style={[styles.buttonText, { color: colors.surface }]}>📝 Create Recipe</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.headerButton, styles.secondaryButton]}
+          style={[styles.headerButton, styles.secondaryButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
           onPress={() => setShowSavedRecipes(true)}
         >
-          <Text style={styles.buttonText}>⭐ My Recipes ({savedRecipes.length})</Text>
+          <Text style={[styles.buttonText, { color: colors.text }]}>⭐ My Recipes ({savedRecipes.length})</Text>
         </TouchableOpacity>
       </View>
 

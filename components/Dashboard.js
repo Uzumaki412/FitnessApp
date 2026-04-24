@@ -11,8 +11,10 @@ import {
 import MealLogger from './MealLogger';
 import WaterIntake from './WaterIntake';
 import { commonStyles } from '../utils/styles';
+import { useTheme } from '../contexts/ThemeContext';
 
 export default function Dashboard({ userGoals }) {
+  const { colors, isDarkMode } = useTheme();
   const [activeTab, setActiveTab] = useState('overview');
   const [dailyMeals, setDailyMeals] = useState([]);
   const [waterIntake, setWaterIntake] = useState(0);
@@ -47,14 +49,14 @@ export default function Dashboard({ userGoals }) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={[styles.headerTitle, isSmallScreen && styles.headerTitleSmall]}>
+          <Text style={[styles.headerTitle, isSmallScreen && styles.headerTitleSmall, { color: colors.text }]}>
             Your Progress
           </Text>
-          <Text style={styles.headerDate}>
+          <Text style={[styles.headerDate, { color: colors.textSecondary }]}>
             {new Date().toLocaleDateString('en-US', {
               weekday: 'long',
               month: 'short',
@@ -64,28 +66,36 @@ export default function Dashboard({ userGoals }) {
         </View>
 
         {/* Tab Navigation */}
-        <View style={styles.tabContainer}>
+        <View style={[styles.tabContainer, { borderBottomColor: colors.border }]}>
           <TouchableOpacity
-            style={[styles.tab, activeTab === 'overview' && styles.tabActive]}
+            style={[
+              styles.tab,
+              activeTab === 'overview' && [styles.tabActive, { borderBottomColor: colors.primary }],
+            ]}
             onPress={() => setActiveTab('overview')}
           >
             <Text
               style={[
                 styles.tabText,
-                activeTab === 'overview' && styles.tabTextActive,
+                { color: colors.textSecondary },
+                activeTab === 'overview' && [styles.tabTextActive, { color: colors.primary }],
               ]}
             >
               Overview
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.tab, activeTab === 'meals' && styles.tabActive]}
+            style={[
+              styles.tab,
+              activeTab === 'meals' && [styles.tabActive, { borderBottomColor: colors.primary }],
+            ]}
             onPress={() => setActiveTab('meals')}
           >
             <Text
               style={[
                 styles.tabText,
-                activeTab === 'meals' && styles.tabTextActive,
+                { color: colors.textSecondary },
+                activeTab === 'meals' && [styles.tabTextActive, { color: colors.primary }],
               ]}
             >
               Meals
@@ -97,27 +107,27 @@ export default function Dashboard({ userGoals }) {
         {activeTab === 'overview' && (
           <View style={styles.tabContent}>
             {/* Weight Progress */}
-            <View style={styles.card}>
+            <View style={[styles.card, { backgroundColor: colors.surface }]}>
               <View style={styles.cardHeader}>
-                <Text style={styles.cardTitle}>⚖️ Weight Progress</Text>
+                <Text style={[styles.cardTitle, { color: colors.text }]}>⚖️ Weight Progress</Text>
               </View>
               <View style={styles.weightCompare}>
                 <View style={styles.weightBox}>
-                  <Text style={styles.weightLabel}>Current</Text>
-                  <Text style={styles.weightValue}>{dailyData.weight}</Text>
-                  <Text style={styles.weightUnit}>kg</Text>
+                  <Text style={[styles.weightLabel, { color: colors.textSecondary }]}>Current</Text>
+                  <Text style={[styles.weightValue, { color: colors.text }]}>{dailyData.weight}</Text>
+                  <Text style={[styles.weightUnit, { color: colors.textSecondary }]}>kg</Text>
                 </View>
                 <View style={styles.weightArrow}>
-                  <Text style={styles.arrow}>→</Text>
+                  <Text style={[styles.arrow, { color: colors.text }]}>→</Text>
                 </View>
                 <View style={styles.weightBox}>
-                  <Text style={styles.weightLabel}>Goal</Text>
-                  <Text style={styles.weightValue}>{goalWeight}</Text>
-                  <Text style={styles.weightUnit}>kg</Text>
+                  <Text style={[styles.weightLabel, { color: colors.textSecondary }]}>Goal</Text>
+                  <Text style={[styles.weightValue, { color: colors.text }]}>{goalWeight}</Text>
+                  <Text style={[styles.weightUnit, { color: colors.textSecondary }]}>kg</Text>
                 </View>
               </View>
               <View style={styles.weightProgress}>
-                <Text style={styles.progressText}>
+                <Text style={[styles.progressText, { color: colors.success }]}>
                   {Math.abs(dailyData.weight - goalWeight).toFixed(1)} kg to goal
                 </Text>
               </View>
@@ -131,6 +141,7 @@ export default function Dashboard({ userGoals }) {
               target={dailyData.caloriesTarget}
               unit="kcal"
               color={getProgressColor(dailyData.caloriesConsumed, dailyData.caloriesTarget)}
+              colors={colors}
             />
 
             {/* Protein Intake */}
@@ -141,6 +152,7 @@ export default function Dashboard({ userGoals }) {
               target={dailyData.proteinGoal}
               unit="g"
               color={getProgressColor(dailyData.proteinIntake, dailyData.proteinGoal)}
+              colors={colors}
             />
 
             {/* Water Intake */}
@@ -166,21 +178,22 @@ export default function Dashboard({ userGoals }) {
   );
 }
 
-function MetricCard({ icon, title, current, target, unit, color }) {
+function MetricCard({ icon, title, current, target, unit, color, colors }) {
   const percentage = getProgressPercentage(current, target);
+  const isDarkMode = colors && colors.text === '#E0E0E0';
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { backgroundColor: colors?.surface || styles.card.backgroundColor }]}>
       <View style={styles.cardHeader}>
-        <Text style={styles.cardTitle}>
+        <Text style={[styles.cardTitle, { color: colors?.text || '#333' }]}>
           {icon} {title}
         </Text>
-        <Text style={styles.cardValue}>
+        <Text style={[styles.cardValue, { color: colors?.success || '#4CAF50' }]}>
           {current} / {target} {unit}
         </Text>
       </View>
       <View style={styles.progressBarContainer}>
-        <View style={[styles.progressBar, { backgroundColor: '#e0e0e0' }]}>
+        <View style={[styles.progressBar, { backgroundColor: isDarkMode ? '#333333' : '#e0e0e0' }]}>
           <View
             style={[
               styles.progressFill,
@@ -189,7 +202,7 @@ function MetricCard({ icon, title, current, target, unit, color }) {
           />
         </View>
       </View>
-      <Text style={styles.progressLabel}>
+      <Text style={[styles.progressLabel, { color: colors?.textSecondary || '#999' }]}>
         {percentage.toFixed(0)}% complete
       </Text>
     </View>

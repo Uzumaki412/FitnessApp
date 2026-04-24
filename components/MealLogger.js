@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Text,
   View,
@@ -10,17 +10,21 @@ import {
   Dimensions,
   ActivityIndicator,
   FlatList,
+  Alert,
 } from 'react-native';
 import RecipeBuilder from './RecipeBuilder';
 import { commonStyles, mealLoggerStyles } from '../utils/styles';
+import { useTheme } from '../contexts/ThemeContext';
 
 export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
+  const { colors, isDarkMode } = useTheme();
   const [modalVisible, setModalVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMealType, setSelectedMealType] = useState('breakfast');
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [savedRecipes, setSavedRecipes] = useState([]);
+  const [barcodeScannerVisible, setBarcodeScannerVisible] = useState(false);
   const [recentMeals, setRecentMeals] = useState([
     { id: '1', name: 'Chicken Breast', calories: 165, protein: 31, carbs: 0, fats: 3.6 },
     { id: '2', name: 'Brown Rice', calories: 111, protein: 2.6, carbs: 23, fats: 0.9 },
@@ -35,8 +39,44 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
   const [editingId, setEditingId] = useState(null);
   const [editingServings, setEditingServings] = useState('1');
   const [activeTab, setActiveTab] = useState('search');
+  const [barcodeInput, setBarcodeInput] = useState('');
 
   const mealTypes = ['breakfast', 'lunch', 'dinner', 'snacks'];
+
+  // Mock barcode database
+  const getMockBarcodeResults = (barcode) => {
+    const barcodeDatabase = {
+      '012000005264': { name: 'Chicken Breast', calories: 165, protein: 31, carbs: 0, fats: 3.6, id: 'bc1' },
+      '884912345678': { name: 'Whole Wheat Bread', calories: 80, protein: 4, carbs: 14, fats: 1, id: 'bc2' },
+      '728371958374': { name: 'Greek Yogurt', calories: 100, protein: 17, carbs: 7, fats: 0.5, id: 'bc3' },
+      '123456789012': { name: 'Brown Rice', calories: 111, protein: 2.6, carbs: 23, fats: 0.9, id: 'bc4' },
+    };
+    return barcodeDatabase[barcode];
+  };
+
+  // Handle mock barcode scanning
+  const handleMockBarcodeScan = () => {
+    if (!barcodeInput.trim()) {
+      Alert.alert('Empty Barcode', 'Please enter a barcode number');
+      return;
+    }
+
+    const results = getMockBarcodeResults(barcodeInput);
+    if (results) {
+      setSearchResults([results]);
+      setActiveTab('search');
+      Alert.alert('Barcode Found', `Found: ${results.name}`);
+      setBarcodeInput('');
+      setBarcodeScannerVisible(false);
+    } else {
+      Alert.alert('Barcode Not Found', `No product found for barcode: ${barcodeInput}`);
+    }
+  };
+
+  const openBarcodeScanner = () => {
+    setBarcodeInput('');
+    setBarcodeScannerVisible(true);
+  };
 
   // Fetch nutrition data from API
   const searchFoods = async (query) => {
@@ -227,27 +267,27 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
   const totals = calculateTotals();
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Header */}
-        <Text style={styles.sectionTitle}>🍽️ Meal Logger</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>🍽️ Meal Logger</Text>
 
         {/* Macro Summary */}
-        <View style={styles.macroCard}>
+        <View style={[styles.macroCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.macroBox}>
-            <Text style={styles.macroLabel}>Calories</Text>
-            <Text style={styles.macroValue}>{Math.round(totals.calories)}</Text>
-            <Text style={styles.macroUnit}>kcal</Text>
+            <Text style={[styles.macroLabel, { color: colors.textSecondary }]}>Calories</Text>
+            <Text style={[styles.macroValue, { color: colors.primary }]}>{Math.round(totals.calories)}</Text>
+            <Text style={[styles.macroUnit, { color: colors.textSecondary }]}>kcal</Text>
           </View>
           <View style={styles.macroBox}>
-            <Text style={styles.macroLabel}>Protein</Text>
-            <Text style={styles.macroValue}>{totals.protein.toFixed(1)}</Text>
-            <Text style={styles.macroUnit}>g</Text>
+            <Text style={[styles.macroLabel, { color: colors.textSecondary }]}>Protein</Text>
+            <Text style={[styles.macroValue, { color: colors.success }]}>{totals.protein.toFixed(1)}</Text>
+            <Text style={[styles.macroUnit, { color: colors.textSecondary }]}>g</Text>
           </View>
           <View style={styles.macroBox}>
-            <Text style={styles.macroLabel}>Carbs</Text>
-            <Text style={styles.macroValue}>{totals.carbs.toFixed(1)}</Text>
-            <Text style={styles.macroUnit}>g</Text>
+            <Text style={[styles.macroLabel, { color: colors.textSecondary }]}>Carbs</Text>
+            <Text style={[styles.macroValue, { color: colors.primary }]}>{totals.carbs.toFixed(1)}</Text>
+            <Text style={[styles.macroUnit, { color: colors.textSecondary }]}>g</Text>
           </View>
           <View style={styles.macroBox}>
             <Text style={styles.macroLabel}>Fats</Text>
@@ -319,12 +359,12 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
         animationType="slide"
         onRequestClose={() => setModalVisible(false)}
       >
-        <SafeAreaView style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
+        <SafeAreaView style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+          <View style={[styles.modalHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
             <TouchableOpacity onPress={() => setModalVisible(false)}>
-              <Text style={styles.modalCloseButton}>✕</Text>
+              <Text style={[styles.modalCloseButton, { color: colors.text }]}>✕</Text>
             </TouchableOpacity>
-            <Text style={styles.modalTitle}>Add Meal</Text>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>Add Meal</Text>
             <View style={{ width: 30 }} />
           </View>
 
@@ -335,13 +375,15 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
                 key={type}
                 style={[
                   styles.mealTypeTab,
-                  selectedMealType === type && styles.mealTypeTabActive,
+                  selectedMealType === type && [styles.mealTypeTabActive, { backgroundColor: colors.primary }],
+                  selectedMealType !== type && { borderColor: colors.border }
                 ]}
                 onPress={() => setSelectedMealType(type)}
               >
                 <Text
                   style={[
                     styles.mealTypeTabText,
+                    { color: selectedMealType === type ? colors.surface : colors.textSecondary },
                     selectedMealType === type && styles.mealTypeTabTextActive,
                   ]}
                 >
@@ -352,37 +394,45 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
           </View>
 
           {/* Tab Navigation */}
-          <View style={styles.tabNav}>
+          <View style={[styles.tabNav, { borderTopColor: colors.border, backgroundColor: colors.surface }]}>
             <TouchableOpacity
-              style={[styles.tabButton, activeTab === 'search' && styles.tabButtonActive]}
+              style={[styles.tabButton, activeTab === 'search' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
               onPress={() => setActiveTab('search')}
             >
-              <Text style={[styles.tabButtonText, activeTab === 'search' && styles.tabButtonTextActive]}>
+              <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'search' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
                 🔍 Search
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.tabButton, activeTab === 'recent' && styles.tabButtonActive]}
+              style={[styles.tabButton, activeTab === 'recent' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
               onPress={() => setActiveTab('recent')}
             >
-              <Text style={[styles.tabButtonText, activeTab === 'recent' && styles.tabButtonTextActive]}>
+              <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'recent' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
                 ⏱️ Recent
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.tabButton, activeTab === 'favorites' && styles.tabButtonActive]}
+              style={[styles.tabButton, activeTab === 'favorites' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
               onPress={() => setActiveTab('favorites')}
             >
-              <Text style={[styles.tabButtonText, activeTab === 'favorites' && styles.tabButtonTextActive]}>
+              <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'favorites' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
                 ⭐ Favorites
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.tabButton, activeTab === 'recipes' && styles.tabButtonActive]}
+              style={[styles.tabButton, activeTab === 'recipes' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
               onPress={() => setActiveTab('recipes')}
             >
-              <Text style={[styles.tabButtonText, activeTab === 'recipes' && styles.tabButtonTextActive]}>
+              <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'recipes' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
                 📝 Recipes ({savedRecipes.length})
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.tabButton, activeTab === 'barcode' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
+              onPress={() => setActiveTab('barcode')}
+            >
+              <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'barcode' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
+                📷 Scan
               </Text>
             </TouchableOpacity>
           </View>
@@ -391,19 +441,19 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
           {activeTab === 'search' && (
             <View style={styles.tabContent}>
               <TextInput
-                style={styles.searchInput}
+                style={[styles.searchInput, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border, placeholderTextColor: colors.textSecondary }]}
                 placeholder="Search foods (e.g., chicken, rice, banana)..."
                 value={searchQuery}
                 onChangeText={(text) => {
                   setSearchQuery(text);
                   searchFoods(text);
                 }}
-                placeholderTextColor="#999"
+                placeholderTextColor={colors.textSecondary}
               />
 
               {loading ? (
                 <View style={styles.loadingContainer}>
-                  <ActivityIndicator size="large" color="#4CAF50" />
+                  <ActivityIndicator size="large" color={colors.primary} />
                 </View>
               ) : (
                 <FlatList
@@ -411,7 +461,7 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
                   data={searchResults}
                   keyExtractor={(item) => item.id}
                   renderItem={({ item }) => (
-                    <FoodItem food={item} onSelect={() => addMeal(item)} />
+                    <FoodItem food={item} onSelect={() => addMeal(item)} colors={colors} />
                   )}
                   ListEmptyComponent={
                     searchQuery && !loading ? (
@@ -431,9 +481,9 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
                 data={recentMeals}
                 keyExtractor={(item) => item.id}
                 renderItem={({ item }) => (
-                  <FoodItem food={item} onSelect={() => addMeal(item)} />
+                  <FoodItem food={item} onSelect={() => addMeal(item)} colors={colors} />
                 )}
-                ListEmptyComponent={<Text style={styles.emptyText}>No recent meals</Text>}
+                ListEmptyComponent={<Text style={[styles.emptyText, { color: colors.textSecondary }]}>No recent meals</Text>}
               />
             </View>
           )}
@@ -446,9 +496,9 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
                 data={favoriteMeals}
                 keyExtractor={(item) => item.id}
                 renderItem={({ item }) => (
-                  <FoodItem food={item} onSelect={() => addMeal(item)} isFavorite />
+                  <FoodItem food={item} onSelect={() => addMeal(item)} isFavorite colors={colors} />
                 )}
-                ListEmptyComponent={<Text style={styles.emptyText}>No favorite meals</Text>}
+                ListEmptyComponent={<Text style={[styles.emptyText, { color: colors.textSecondary }]}>No favorite meals</Text>}
               />
             </View>
           )}
@@ -457,37 +507,103 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
           {activeTab === 'recipes' && (
             <View style={styles.tabContent}>
               {savedRecipes.length === 0 ? (
-                <Text style={styles.emptyText}>No saved recipes. Create one using the Recipe Builder!</Text>
+                <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No saved recipes. Create one using the Recipe Builder!</Text>
               ) : (
                 <FlatList
                   scrollEnabled={false}
                   data={savedRecipes}
                   keyExtractor={(item) => item.id}
                   renderItem={({ item }) => (
-                    <RecipeItem recipe={item} onSelect={() => addRecipeAsMeal(item)} />
+                    <RecipeItem recipe={item} onSelect={() => addRecipeAsMeal(item)} colors={colors} />
                   )}
                 />
               )}
             </View>
           )}
+
+          {/* Barcode Scanner Tab */}
+          {activeTab === 'barcode' && (
+            <View style={styles.tabContent}>
+              <TouchableOpacity
+                style={[styles.addMealButton, { marginTop: 20, backgroundColor: colors.primary }]}
+                onPress={openBarcodeScanner}
+              >
+                <Text style={[styles.addMealButtonText, { color: colors.surface }]}>📷 Open Camera & Scan Barcode</Text>
+              </TouchableOpacity>
+              <Text style={[styles.emptyStateSubtext, { marginTop: 20, textAlign: 'center', color: colors.textSecondary }]}>
+                Point camera at product barcode to automatically add it to your meal
+              </Text>
+            </View>
+          )}
+
+          {/* Barcode Scanner Modal */}
+          <Modal
+            visible={barcodeScannerVisible}
+            animationType="slide"
+            onRequestClose={() => setBarcodeScannerVisible(false)}
+          >
+            <SafeAreaView style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+              <View style={[styles.modalHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+                <TouchableOpacity onPress={() => setBarcodeScannerVisible(false)}>
+                  <Text style={[styles.modalCloseButton, { color: colors.text }]}>✕</Text>
+                </TouchableOpacity>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>Enter Barcode</Text>
+                <View style={{ width: 30 }} />
+              </View>
+
+              <View style={[styles.tabContent, { paddingVertical: 20 }]}>
+                <Text style={[styles.label, { color: colors.text, marginBottom: 12, paddingHorizontal: 16 }]}>
+                  📷 Barcode Number
+                </Text>
+                <TextInput
+                  style={[styles.searchInput, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
+                  placeholder="Enter product barcode (e.g., 012000005264)"
+                  value={barcodeInput}
+                  onChangeText={setBarcodeInput}
+                  placeholderTextColor={colors.textSecondary}
+                  keyboardType="numeric"
+                  autoFocus={true}
+                />
+
+                <TouchableOpacity
+                  style={[styles.addMealButton, { marginTop: 20, marginHorizontal: 16, backgroundColor: colors.primary }]}
+                  onPress={handleMockBarcodeScan}
+                >
+                  <Text style={[styles.addMealButtonText, { color: colors.surface }]}>Search Barcode</Text>
+                </TouchableOpacity>
+
+                <View style={{ marginTop: 30, paddingHorizontal: 16 }}>
+                  <Text style={[styles.emptyStateSubtext, { color: colors.textSecondary, marginBottom: 12 }]}>
+                    Sample Barcodes to Try:
+                  </Text>
+                  <Text style={[styles.emptyStateSubtext, { color: colors.textSecondary, fontSize: 12 }]}>
+                    • 012000005264 - Chicken Breast{'\n'}
+                    • 884912345678 - Whole Wheat Bread{'\n'}
+                    • 728371958374 - Greek Yogurt{'\n'}
+                    • 123456789012 - Brown Rice
+                  </Text>
+                </View>
+              </View>
+            </SafeAreaView>
+          </Modal>
         </SafeAreaView>
       </Modal>
     </SafeAreaView>
   );
 }
 
-function FoodItem({ food, onSelect, isFavorite }) {
+function FoodItem({ food, onSelect, isFavorite, colors }) {
   return (
-    <TouchableOpacity style={styles.foodItem} onPress={onSelect}>
+    <TouchableOpacity style={[styles.foodItem, { backgroundColor: colors?.surface, borderColor: colors?.border }]} onPress={onSelect}>
       <View style={styles.foodInfo}>
-        <Text style={styles.foodName}>{food.name}</Text>
+        <Text style={[styles.foodName, { color: colors?.text }]}>{food.name}</Text>
         <View style={styles.foodMacros}>
-          <Text style={styles.foodMacroText}>
+          <Text style={[styles.foodMacroText, { color: colors?.textSecondary }]}>
             {Math.round(food.calories)} cal
           </Text>
-          <Text style={styles.foodMacroText}>P: {food.protein.toFixed(1)}g</Text>
-          <Text style={styles.foodMacroText}>C: {food.carbs.toFixed(1)}g</Text>
-          <Text style={styles.foodMacroText}>F: {food.fats.toFixed(1)}g</Text>
+          <Text style={[styles.foodMacroText, { color: colors?.textSecondary }]}>P: {food.protein.toFixed(1)}g</Text>
+          <Text style={[styles.foodMacroText, { color: colors?.textSecondary }]}>C: {food.carbs.toFixed(1)}g</Text>
+          <Text style={[styles.foodMacroText, { color: colors?.textSecondary }]}>F: {food.fats.toFixed(1)}g</Text>
         </View>
       </View>
       {isFavorite && <Text style={styles.favoriteIcon}>⭐</Text>}
@@ -556,34 +672,34 @@ function MealItem({
   );
 }
 
-function RecipeItem({ recipe, onSelect }) {
+function RecipeItem({ recipe, onSelect, colors }) {
   return (
-    <TouchableOpacity style={styles.recipeItemContainer} onPress={onSelect}>
+    <TouchableOpacity style={[styles.recipeItemContainer, { backgroundColor: colors?.surface, borderColor: colors?.border }]} onPress={onSelect}>
       <View style={styles.recipeItemContent}>
-        <Text style={styles.recipeItemName}>{recipe.name}</Text>
-        <Text style={styles.recipeItemDetails}>
+        <Text style={[styles.recipeItemName, { color: colors?.text }]}>{recipe.name}</Text>
+        <Text style={[styles.recipeItemDetails, { color: colors?.textSecondary }]}>
           {recipe.ingredients.length} ingredients
         </Text>
         <View style={styles.recipeItemMacros}>
-          <View style={styles.recipeMacroTag}>
-            <Text style={styles.recipeMacroLabel}>Cal</Text>
-            <Text style={styles.recipeMacroValue}>{Math.round(recipe.totals.calories)}</Text>
+          <View style={[styles.recipeMacroTag, { backgroundColor: colors?.primary }]}>
+            <Text style={[styles.recipeMacroLabel, { color: colors?.surface }]}>Cal</Text>
+            <Text style={[styles.recipeMacroValue, { color: colors?.surface }]}>{Math.round(recipe.totals.calories)}</Text>
           </View>
-          <View style={styles.recipeMacroTag}>
-            <Text style={styles.recipeMacroLabel}>P</Text>
-            <Text style={styles.recipeMacroValue}>{recipe.totals.protein.toFixed(0)}g</Text>
+          <View style={[styles.recipeMacroTag, { backgroundColor: colors?.success }]}>
+            <Text style={[styles.recipeMacroLabel, { color: colors?.surface }]}>P</Text>
+            <Text style={[styles.recipeMacroValue, { color: colors?.surface }]}>{recipe.totals.protein.toFixed(0)}g</Text>
           </View>
-          <View style={styles.recipeMacroTag}>
-            <Text style={styles.recipeMacroLabel}>C</Text>
-            <Text style={styles.recipeMacroValue}>{recipe.totals.carbs.toFixed(0)}g</Text>
+          <View style={[styles.recipeMacroTag, { backgroundColor: colors?.primary }]}>
+            <Text style={[styles.recipeMacroLabel, { color: colors?.surface }]}>C</Text>
+            <Text style={[styles.recipeMacroValue, { color: colors?.surface }]}>{recipe.totals.carbs.toFixed(0)}g</Text>
           </View>
-          <View style={styles.recipeMacroTag}>
-            <Text style={styles.recipeMacroLabel}>F</Text>
-            <Text style={styles.recipeMacroValue}>{recipe.totals.fats.toFixed(0)}g</Text>
+          <View style={[styles.recipeMacroTag, { backgroundColor: colors?.border }]}>
+            <Text style={[styles.recipeMacroLabel, { color: colors?.text }]}>F</Text>
+            <Text style={[styles.recipeMacroValue, { color: colors?.text }]}>{recipe.totals.fats.toFixed(0)}g</Text>
           </View>
         </View>
       </View>
-      <Text style={styles.recipeSelectArrow}>→</Text>
+      <Text style={[styles.recipeSelectArrow, { color: colors?.textSecondary }]}>→</Text>
     </TouchableOpacity>
   );
 }

@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { calculateWaterIntake } from '../utils/calculator';
 import { waterIntakeStyles } from '../utils/styles';
+import { useTheme } from '../contexts/ThemeContext';
 
 export default function WaterIntake({ 
   userWeight = 75, 
@@ -15,6 +16,7 @@ export default function WaterIntake({
   currentIntake = 0,
   onIntakeChange 
 }) {
+  const { colors, isDarkMode } = useTheme();
   const [waterIntake, setWaterIntake] = useState(currentIntake);
   const [dailyGoal, setDailyGoal] = useState(
     calculateWaterIntake(userWeight, activityLevel)
@@ -77,22 +79,22 @@ export default function WaterIntake({
   const remaining = Math.max(0, Math.round((dailyGoal - waterIntake) * 100) / 100);
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { backgroundColor: colors.surface }]}>
       {/* Header */}
       <View style={styles.cardHeader}>
         <View>
-          <Text style={styles.cardTitle}>💧 Water Intake</Text>
-          <Text style={styles.goalText}>Daily Goal: {dailyGoal}L</Text>
+          <Text style={[styles.cardTitle, { color: colors.text }]}>💧 Water Intake</Text>
+          <Text style={[styles.goalText, { color: colors.textSecondary }]}>Daily Goal: {dailyGoal}L</Text>
         </View>
-        <View style={styles.intakeDisplay}>
-          <Text style={styles.intakeValue}>{waterIntake}</Text>
-          <Text style={styles.intakeUnit}>L</Text>
+        <View style={[styles.intakeDisplay, { backgroundColor: colors.primary }]}>
+          <Text style={[styles.intakeValue, { color: colors.surface }]}>{waterIntake}</Text>
+          <Text style={[styles.intakeUnit, { color: colors.surface }]}>L</Text>
         </View>
       </View>
 
       {/* Progress Bar */}
       <View style={styles.progressBarContainer}>
-        <View style={[styles.progressBar, { backgroundColor: '#e0e0e0' }]}>
+        <View style={[styles.progressBar, { backgroundColor: isDarkMode ? '#333333' : '#e0e0e0' }]}>
           <View
             style={[
               styles.progressFill,
@@ -105,18 +107,18 @@ export default function WaterIntake({
       {/* Progress Stats */}
       <View style={styles.statsContainer}>
         <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Progress</Text>
-          <Text style={styles.statValue}>{percentage.toFixed(0)}%</Text>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Progress</Text>
+          <Text style={[styles.statValue, { color: colors.primary }]}>{percentage.toFixed(0)}%</Text>
         </View>
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Remaining</Text>
-          <Text style={[styles.statValue, { color: remaining === 0 ? '#4CAF50' : '#FF9800' }]}>
+        <View style={[styles.statBox, { backgroundColor: colors.background }]}>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Remaining</Text>
+          <Text style={[styles.statValue, { color: remaining === 0 ? colors.success : '#FF9800' }]}>
             {remaining}L
           </Text>
         </View>
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Glasses</Text>
-          <Text style={styles.statValue}>
+        <View style={[styles.statBox, { backgroundColor: colors.background }]}>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Glasses</Text>
+          <Text style={[styles.statValue, { color: colors.primary }]}>
             {Math.round(waterIntake / 0.25)}/{Math.round(dailyGoal / 0.25)}
           </Text>
         </View>
@@ -125,33 +127,33 @@ export default function WaterIntake({
       {/* Quick Add Buttons */}
       <View style={styles.buttonContainer}>
         <TouchableOpacity
-          style={[styles.quickButton, styles.buttonSmall]}
+          style={[styles.quickButton, styles.buttonSmall, { backgroundColor: colors.primary }]}
           onPress={() => addWater(0.25)}
         >
-          <Text style={styles.buttonText}>+250ml</Text>
+          <Text style={[styles.buttonText, { color: colors.surface }]}>+250ml</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.quickButton, styles.buttonLarge]}
+          style={[styles.quickButton, styles.buttonLarge, { backgroundColor: colors.primary }]}
           onPress={() => addWater(0.5)}
         >
-          <Text style={styles.buttonText}>+500ml</Text>
+          <Text style={[styles.buttonText, { color: colors.surface }]}>+500ml</Text>
         </TouchableOpacity>
       </View>
 
       {/* Action Buttons */}
       <View style={styles.actionButtonContainer}>
         <TouchableOpacity
-          style={styles.actionButton}
+          style={[styles.actionButton, { borderColor: colors.border, opacity: waterIntake === 0 ? 0.5 : 1 }]}
           onPress={() => removeWater(0.25)}
           disabled={waterIntake === 0}
         >
-          <Text style={styles.actionButtonText}>−250ml</Text>
+          <Text style={[styles.actionButtonText, { color: colors.text }]}>−250ml</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.actionButton, styles.resetButton]}
+          style={[styles.actionButton, styles.resetButton, { backgroundColor: colors.primary }]}
           onPress={resetIntake}
         >
-          <Text style={[styles.actionButtonText, styles.resetButtonText]}>Reset</Text>
+          <Text style={[styles.actionButtonText, styles.resetButtonText, { color: colors.surface }]}>Reset</Text>
         </TouchableOpacity>
       </View>
 

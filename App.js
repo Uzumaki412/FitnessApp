@@ -1,17 +1,17 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet } from 'react-native';
 import { useState } from 'react';
 import OnboardingFlow from './components/OnboardingFlow';
 import Dashboard from './components/Dashboard';
+import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 
-export default function App() {
+function AppContent() {
   const [onboardingComplete, setOnboardingComplete] = useState(false);
   const [userGoals, setUserGoals] = useState(null);
+  const { isDarkMode } = useTheme();
 
   const handleOnboardingComplete = (goals) => {
     setUserGoals(goals);
     setOnboardingComplete(true);
-    // Here you would typically save the data to AsyncStorage or a backend
     console.log('Onboarding completed with goals:', goals);
   };
 
@@ -22,16 +22,15 @@ export default function App() {
       ) : (
         <Dashboard userGoals={userGoals} />
       )}
-      <StatusBar style="auto" />
+      <StatusBar style={isDarkMode ? 'light' : 'auto'} />
     </>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
+  );
+}

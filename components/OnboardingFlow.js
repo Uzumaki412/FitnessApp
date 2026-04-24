@@ -16,8 +16,10 @@ import {
   getActivityLevelValue,
 } from '../utils/calculator';
 import { onboardingStyles } from '../utils/styles';
+import { useTheme } from '../contexts/ThemeContext';
 
 export default function OnboardingFlow({ onComplete }) {
+  const { colors, isDarkMode } = useTheme();
   const [currentStep, setCurrentStep] = useState(0);
   const [formData, setFormData] = useState({
     age: '',
@@ -159,20 +161,20 @@ export default function OnboardingFlow({ onComplete }) {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Progress Indicator */}
         <View style={styles.progressContainer}>
-          <Text style={styles.stepTitle}>{steps[currentStep]}</Text>
-          <View style={styles.progressBar}>
+          <Text style={[styles.stepTitle, { color: colors.text }]}>{steps[currentStep]}</Text>
+          <View style={[styles.progressBar, { backgroundColor: isDarkMode ? '#333333' : '#e0e0e0' }]}>
             <View
               style={[
                 styles.progressFill,
-                { width: `${((currentStep + 1) / steps.length) * 100}%` },
+                { width: `${((currentStep + 1) / steps.length) * 100}%`, backgroundColor: colors.primary },
               ]}
             />
           </View>
-          <Text style={styles.stepIndicator}>
+          <Text style={[styles.stepIndicator, { color: colors.textSecondary }]}>
             Step {currentStep + 1} of {steps.length}
           </Text>
         </View>
@@ -180,12 +182,13 @@ export default function OnboardingFlow({ onComplete }) {
         {/* Step 0: Basic Info */}
         {currentStep === 0 && (
           <View style={styles.stepContainer}>
-            <Text style={styles.label}>What is your age?</Text>
+            <Text style={[styles.label, { color: colors.text }]}>What is your age?</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border, placeholderTextColor: colors.textSecondary }]}
               placeholder="Enter age"
               keyboardType="numeric"
               value={formData.age}
+              placeholderTextColor={colors.textSecondary}
               onChangeText={(value) => handleInputChange('age', value)}
               placeholderTextColor="#999"
             />
@@ -195,14 +198,16 @@ export default function OnboardingFlow({ onComplete }) {
               <TouchableOpacity
                 style={[
                   styles.genderButton,
-                  formData.gender === 'male' && styles.genderButtonActive,
+                  formData.gender === 'male' && [styles.genderButtonActive, { backgroundColor: colors.primary }],
+                  formData.gender !== 'male' && { borderColor: colors.border },
                 ]}
                 onPress={() => handleGenderSelect('male')}
               >
                 <Text
                   style={[
                     styles.genderButtonText,
-                    formData.gender === 'male' && styles.genderButtonTextActive,
+                    formData.gender === 'male' && [styles.genderButtonTextActive, { color: colors.surface }],
+                    formData.gender !== 'male' && { color: colors.textSecondary },
                   ]}
                 >
                   Male
@@ -211,14 +216,16 @@ export default function OnboardingFlow({ onComplete }) {
               <TouchableOpacity
                 style={[
                   styles.genderButton,
-                  formData.gender === 'female' && styles.genderButtonActive,
+                  formData.gender === 'female' && [styles.genderButtonActive, { backgroundColor: colors.primary }],
+                  formData.gender !== 'female' && { borderColor: colors.border },
                 ]}
                 onPress={() => handleGenderSelect('female')}
               >
                 <Text
                   style={[
                     styles.genderButtonText,
-                    formData.gender === 'female' && styles.genderButtonTextActive,
+                    formData.gender === 'female' && [styles.genderButtonTextActive, { color: colors.surface }],
+                    formData.gender !== 'female' && { color: colors.textSecondary },
                   ]}
                 >
                   Female
@@ -231,12 +238,13 @@ export default function OnboardingFlow({ onComplete }) {
         {/* Step 1: Measurements */}
         {currentStep === 1 && (
           <View style={styles.stepContainer}>
-            <Text style={styles.label}>What is your height?</Text>
+            <Text style={[styles.label, { color: colors.text }]}>What is your height?</Text>
             <View style={styles.unitToggleContainer}>
               <TouchableOpacity
                 style={[
                   styles.unitToggleButton,
-                  formData.heightUnit === 'cm' && styles.unitToggleButtonActive,
+                  formData.heightUnit === 'cm' && [styles.unitToggleButtonActive, { backgroundColor: colors.primary }],
+                  formData.heightUnit !== 'cm' && { borderColor: colors.border },
                 ]}
                 onPress={() => {
                   handleUnitChange('heightUnit', 'cm');
@@ -246,7 +254,8 @@ export default function OnboardingFlow({ onComplete }) {
                 <Text
                   style={[
                     styles.unitToggleText,
-                    formData.heightUnit === 'cm' && styles.unitToggleTextActive,
+                    formData.heightUnit === 'cm' && [styles.unitToggleTextActive, { color: colors.surface }],
+                    formData.heightUnit !== 'cm' && { color: colors.textSecondary },
                   ]}
                 >
                   Centimeters
@@ -255,7 +264,8 @@ export default function OnboardingFlow({ onComplete }) {
               <TouchableOpacity
                 style={[
                   styles.unitToggleButton,
-                  formData.heightUnit === 'feet' && styles.unitToggleButtonActive,
+                  formData.heightUnit === 'feet' && [styles.unitToggleButtonActive, { backgroundColor: colors.primary }],
+                  formData.heightUnit !== 'feet' && { borderColor: colors.border },
                 ]}
                 onPress={() => {
                   handleUnitChange('heightUnit', 'feet');
@@ -265,7 +275,8 @@ export default function OnboardingFlow({ onComplete }) {
                 <Text
                   style={[
                     styles.unitToggleText,
-                    formData.heightUnit === 'feet' && styles.unitToggleTextActive,
+                    formData.heightUnit === 'feet' && [styles.unitToggleTextActive, { color: colors.surface }],
+                    formData.heightUnit !== 'feet' && { color: colors.textSecondary },
                   ]}
                 >
                   Feet/Inches
@@ -273,23 +284,24 @@ export default function OnboardingFlow({ onComplete }) {
               </TouchableOpacity>
             </View>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
               placeholder={formData.heightUnit === 'cm' ? 'E.g., 180' : 'E.g., 5.10'}
               keyboardType="decimal-pad"
               value={formData.height}
               onChangeText={(value) => handleInputChange('height', value)}
-              placeholderTextColor="#999"
+              placeholderTextColor={colors.textSecondary}
             />
-            <Text style={styles.unitHint}>
+            <Text style={[styles.unitHint, { color: colors.textSecondary }]}>
               {formData.heightUnit === 'cm' ? 'in centimeters' : 'in feet (e.g., 5.10 for 5 feet 10 inches)'}
             </Text>
 
-            <Text style={[styles.label, { marginTop: 20 }]}>What is your current weight?</Text>
+            <Text style={[styles.label, { marginTop: 20, color: colors.text }]}>What is your current weight?</Text>
             <View style={styles.unitToggleContainer}>
               <TouchableOpacity
                 style={[
                   styles.unitToggleButton,
-                  formData.weightUnit === 'kg' && styles.unitToggleButtonActive,
+                  formData.weightUnit === 'kg' && [styles.unitToggleButtonActive, { backgroundColor: colors.primary }],
+                  formData.weightUnit !== 'kg' && { borderColor: colors.border },
                 ]}
                 onPress={() => {
                   handleUnitChange('weightUnit', 'kg');
@@ -300,7 +312,8 @@ export default function OnboardingFlow({ onComplete }) {
                 <Text
                   style={[
                     styles.unitToggleText,
-                    formData.weightUnit === 'kg' && styles.unitToggleTextActive,
+                    formData.weightUnit === 'kg' && [styles.unitToggleTextActive, { color: colors.surface }],
+                    formData.weightUnit !== 'kg' && { color: colors.textSecondary },
                   ]}
                 >
                   Kilograms
@@ -309,7 +322,8 @@ export default function OnboardingFlow({ onComplete }) {
               <TouchableOpacity
                 style={[
                   styles.unitToggleButton,
-                  formData.weightUnit === 'lbs' && styles.unitToggleButtonActive,
+                  formData.weightUnit === 'lbs' && [styles.unitToggleButtonActive, { backgroundColor: colors.primary }],
+                  formData.weightUnit !== 'lbs' && { borderColor: colors.border },
                 ]}
                 onPress={() => {
                   handleUnitChange('weightUnit', 'lbs');
@@ -320,7 +334,8 @@ export default function OnboardingFlow({ onComplete }) {
                 <Text
                   style={[
                     styles.unitToggleText,
-                    formData.weightUnit === 'lbs' && styles.unitToggleTextActive,
+                    formData.weightUnit === 'lbs' && [styles.unitToggleTextActive, { color: colors.surface }],
+                    formData.weightUnit !== 'lbs' && { color: colors.textSecondary },
                   ]}
                 >
                   Pounds
@@ -328,14 +343,14 @@ export default function OnboardingFlow({ onComplete }) {
               </TouchableOpacity>
             </View>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
               placeholder={formData.weightUnit === 'kg' ? 'E.g., 75' : 'E.g., 165'}
               keyboardType="decimal-pad"
               value={formData.weight}
               onChangeText={(value) => handleInputChange('weight', value)}
-              placeholderTextColor="#999"
+              placeholderTextColor={colors.textSecondary}
             />
-            <Text style={styles.unitHint}>
+            <Text style={[styles.unitHint, { color: colors.textSecondary }]}>
               {formData.weightUnit === 'kg' ? 'in kilograms' : 'in pounds'}
             </Text>
           </View>
@@ -344,16 +359,16 @@ export default function OnboardingFlow({ onComplete }) {
         {/* Step 2: Goals */}
         {currentStep === 2 && (
           <View style={styles.stepContainer}>
-            <Text style={styles.label}>What is your goal weight? ({formData.weightUnit})</Text>
+            <Text style={[styles.label, { color: colors.text }]}>What is your goal weight? ({formData.weightUnit})</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
               placeholder={formData.weightUnit === 'kg' ? 'E.g., 70' : 'E.g., 154'}
               keyboardType="decimal-pad"
               value={formData.goalWeight}
               onChangeText={(value) => handleInputChange('goalWeight', value)}
-              placeholderTextColor="#999"
+              placeholderTextColor={colors.textSecondary}
             />
-            <Text style={styles.note}>
+            <Text style={[styles.note, { color: colors.textSecondary }]}>
               This helps us calculate your protein and nutritional targets
             </Text>
           </View>
@@ -429,19 +444,19 @@ export default function OnboardingFlow({ onComplete }) {
         {/* Navigation Buttons */}
         <View style={styles.buttonContainer}>
           <TouchableOpacity
-            style={[styles.button, currentStep === 0 && styles.buttonDisabled]}
+            style={[styles.button, { backgroundColor: currentStep === 0 ? colors.border : colors.primary }, currentStep === 0 && styles.buttonDisabled]}
             onPress={handlePrevious}
             disabled={currentStep === 0}
           >
-            <Text style={styles.buttonText}>← Previous</Text>
+            <Text style={[styles.buttonText, { color: colors.surface }]}>← Previous</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.button, !isStepValid() && styles.buttonDisabled]}
+            style={[styles.button, { backgroundColor: !isStepValid() ? colors.border : colors.primary }, !isStepValid() && styles.buttonDisabled]}
             onPress={handleNext}
             disabled={!isStepValid()}
           >
-            <Text style={styles.buttonText}>
+            <Text style={[styles.buttonText, { color: colors.surface }]}>
               {currentStep === steps.length - 1 ? 'Complete' : 'Next →'}
             </Text>
           </TouchableOpacity>
