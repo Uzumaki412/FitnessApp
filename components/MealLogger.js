@@ -16,7 +16,12 @@ import RecipeBuilder from './RecipeBuilder';
 import { commonStyles, mealLoggerStyles } from '../utils/styles';
 import { useTheme } from '../contexts/ThemeContext';
 
-export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
+export default function MealLogger({
+  onMealAdded,
+  dailyMeals = [],
+  requestOpenModalToken = 0,
+  modalOnly = false,
+}) {
   const { colors, isDarkMode } = useTheme();
   const [modalVisible, setModalVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,6 +47,13 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
   const [barcodeInput, setBarcodeInput] = useState('');
 
   const mealTypes = ['breakfast', 'lunch', 'dinner', 'snacks'];
+
+  useEffect(() => {
+    if (requestOpenModalToken > 0) {
+      setActiveTab('search');
+      setModalVisible(true);
+    }
+  }, [requestOpenModalToken]);
 
   // Mock barcode database
   const getMockBarcodeResults = (barcode) => {
@@ -266,6 +278,247 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
 
   const totals = calculateTotals();
 
+  const addMealModal = (
+    <Modal
+      visible={modalVisible}
+      animationType="slide"
+      onRequestClose={() => setModalVisible(false)}
+    >
+      <SafeAreaView style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+        <View style={[styles.modalHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+          <TouchableOpacity onPress={() => setModalVisible(false)}>
+            <Text style={[styles.modalCloseButton, { color: colors.text }]}>✕</Text>
+          </TouchableOpacity>
+          <Text style={[styles.modalTitle, { color: colors.text }]}>Add Meal</Text>
+          <View style={{ width: 30 }} />
+        </View>
+
+        {/* Meal Type Selector */}
+        <View style={styles.mealTypeSelector}>
+          {mealTypes.map((type) => (
+            <TouchableOpacity
+              key={type}
+              style={[
+                styles.mealTypeTab,
+                selectedMealType === type && [styles.mealTypeTabActive, { backgroundColor: colors.primary }],
+                selectedMealType !== type && { borderColor: colors.border }
+              ]}
+              onPress={() => setSelectedMealType(type)}
+            >
+              <Text
+                style={[
+                  styles.mealTypeTabText,
+                  { color: selectedMealType === type ? colors.surface : colors.textSecondary },
+                  selectedMealType === type && styles.mealTypeTabTextActive,
+                ]}
+              >
+                {type.charAt(0).toUpperCase() + type.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Tab Navigation */}
+        <View style={[styles.tabNav, { borderTopColor: colors.border, backgroundColor: colors.surface }]}>
+          <TouchableOpacity
+            style={[styles.tabButton, activeTab === 'search' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
+            onPress={() => setActiveTab('search')}
+          >
+            <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'search' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
+              🔍 Search
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabButton, activeTab === 'recent' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
+            onPress={() => setActiveTab('recent')}
+          >
+            <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'recent' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
+              ⏱️ Recent
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabButton, activeTab === 'favorites' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
+            onPress={() => setActiveTab('favorites')}
+          >
+            <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'favorites' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
+              ⭐ Favorites
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabButton, activeTab === 'recipes' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
+            onPress={() => setActiveTab('recipes')}
+          >
+            <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'recipes' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
+              📝 Recipes ({savedRecipes.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabButton, activeTab === 'barcode' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
+            onPress={() => setActiveTab('barcode')}
+          >
+            <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'barcode' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
+              📷 Scan
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Search Tab */}
+        {activeTab === 'search' && (
+          <View style={styles.tabContent}>
+            <TextInput
+              style={[styles.searchInput, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border, placeholderTextColor: colors.textSecondary }]}
+              placeholder="Search foods (e.g., chicken, rice, banana)..."
+              value={searchQuery}
+              onChangeText={(text) => {
+                setSearchQuery(text);
+                searchFoods(text);
+              }}
+              placeholderTextColor={colors.textSecondary}
+            />
+
+            {loading ? (
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator size="large" color={colors.primary} />
+              </View>
+            ) : (
+              <FlatList
+                scrollEnabled={false}
+                data={searchResults}
+                keyExtractor={(item) => item.id}
+                renderItem={({ item }) => (
+                  <FoodItem food={item} onSelect={() => addMeal(item)} colors={colors} />
+                )}
+                ListEmptyComponent={
+                  searchQuery && !loading ? (
+                    <Text style={styles.emptyText}>No foods found. Try different keywords.</Text>
+                  ) : null
+                }
+              />
+            )}
+          </View>
+        )}
+
+        {/* Recent Tab */}
+        {activeTab === 'recent' && (
+          <View style={styles.tabContent}>
+            <FlatList
+              scrollEnabled={false}
+              data={recentMeals}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
+                <FoodItem food={item} onSelect={() => addMeal(item)} colors={colors} />
+              )}
+              ListEmptyComponent={<Text style={[styles.emptyText, { color: colors.textSecondary }]}>No recent meals</Text>}
+            />
+          </View>
+        )}
+
+        {/* Favorites Tab */}
+        {activeTab === 'favorites' && (
+          <View style={styles.tabContent}>
+            <FlatList
+              scrollEnabled={false}
+              data={favoriteMeals}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
+                <FoodItem food={item} onSelect={() => addMeal(item)} isFavorite colors={colors} />
+              )}
+              ListEmptyComponent={<Text style={[styles.emptyText, { color: colors.textSecondary }]}>No favorite meals</Text>}
+            />
+          </View>
+        )}
+
+        {/* Recipes Tab */}
+        {activeTab === 'recipes' && (
+          <View style={styles.tabContent}>
+            {savedRecipes.length === 0 ? (
+              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No saved recipes. Create one using the Recipe Builder!</Text>
+            ) : (
+              <FlatList
+                scrollEnabled={false}
+                data={savedRecipes}
+                keyExtractor={(item) => item.id}
+                renderItem={({ item }) => (
+                  <RecipeItem recipe={item} onSelect={() => addRecipeAsMeal(item)} colors={colors} />
+                )}
+              />
+            )}
+          </View>
+        )}
+
+        {/* Barcode Scanner Tab */}
+        {activeTab === 'barcode' && (
+          <View style={styles.tabContent}>
+            <TouchableOpacity
+              style={[styles.addMealButton, { marginTop: 20, backgroundColor: colors.primary }]}
+              onPress={openBarcodeScanner}
+            >
+              <Text style={[styles.addMealButtonText, { color: colors.surface }]}>📷 Open Camera & Scan Barcode</Text>
+            </TouchableOpacity>
+            <Text style={[styles.emptyStateSubtext, { marginTop: 20, textAlign: 'center', color: colors.textSecondary }]}>
+              Point camera at product barcode to automatically add it to your meal
+            </Text>
+          </View>
+        )}
+
+        {/* Barcode Scanner Modal */}
+        <Modal
+          visible={barcodeScannerVisible}
+          animationType="slide"
+          onRequestClose={() => setBarcodeScannerVisible(false)}
+        >
+          <SafeAreaView style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+            <View style={[styles.modalHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+              <TouchableOpacity onPress={() => setBarcodeScannerVisible(false)}>
+                <Text style={[styles.modalCloseButton, { color: colors.text }]}>✕</Text>
+              </TouchableOpacity>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Enter Barcode</Text>
+              <View style={{ width: 30 }} />
+            </View>
+
+            <View style={[styles.tabContent, { paddingVertical: 20 }]}>
+              <Text style={[styles.label, { color: colors.text, marginBottom: 12, paddingHorizontal: 16 }]}>
+                📷 Barcode Number
+              </Text>
+              <TextInput
+                style={[styles.searchInput, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
+                placeholder="Enter product barcode (e.g., 012000005264)"
+                value={barcodeInput}
+                onChangeText={setBarcodeInput}
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                autoFocus={true}
+              />
+
+              <TouchableOpacity
+                style={[styles.addMealButton, { marginTop: 20, marginHorizontal: 16, backgroundColor: colors.primary }]}
+                onPress={handleMockBarcodeScan}
+              >
+                <Text style={[styles.addMealButtonText, { color: colors.surface }]}>Search Barcode</Text>
+              </TouchableOpacity>
+
+              <View style={{ marginTop: 30, paddingHorizontal: 16 }}>
+                <Text style={[styles.emptyStateSubtext, { color: colors.textSecondary, marginBottom: 12 }]}>
+                  Sample Barcodes to Try:
+                </Text>
+                <Text style={[styles.emptyStateSubtext, { color: colors.textSecondary, fontSize: 12 }]}>
+                  • 012000005264 - Chicken Breast{'\n'}
+                  • 884912345678 - Whole Wheat Bread{'\n'}
+                  • 728371958374 - Greek Yogurt{'\n'}
+                  • 123456789012 - Brown Rice
+                </Text>
+              </View>
+            </View>
+          </SafeAreaView>
+        </Modal>
+      </SafeAreaView>
+    </Modal>
+  );
+
+  if (modalOnly) {
+    return <View style={{ height: 0, width: 0 }}>{addMealModal}</View>;
+  }
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -353,241 +606,7 @@ export default function MealLogger({ onMealAdded, dailyMeals = [] }) {
         )}
       </ScrollView>
 
-      {/* Add Meal Modal */}
-      <Modal
-        visible={modalVisible}
-        animationType="slide"
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <SafeAreaView style={[styles.modalContainer, { backgroundColor: colors.background }]}>
-          <View style={[styles.modalHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-            <TouchableOpacity onPress={() => setModalVisible(false)}>
-              <Text style={[styles.modalCloseButton, { color: colors.text }]}>✕</Text>
-            </TouchableOpacity>
-            <Text style={[styles.modalTitle, { color: colors.text }]}>Add Meal</Text>
-            <View style={{ width: 30 }} />
-          </View>
-
-          {/* Meal Type Selector */}
-          <View style={styles.mealTypeSelector}>
-            {mealTypes.map((type) => (
-              <TouchableOpacity
-                key={type}
-                style={[
-                  styles.mealTypeTab,
-                  selectedMealType === type && [styles.mealTypeTabActive, { backgroundColor: colors.primary }],
-                  selectedMealType !== type && { borderColor: colors.border }
-                ]}
-                onPress={() => setSelectedMealType(type)}
-              >
-                <Text
-                  style={[
-                    styles.mealTypeTabText,
-                    { color: selectedMealType === type ? colors.surface : colors.textSecondary },
-                    selectedMealType === type && styles.mealTypeTabTextActive,
-                  ]}
-                >
-                  {type.charAt(0).toUpperCase() + type.slice(1)}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* Tab Navigation */}
-          <View style={[styles.tabNav, { borderTopColor: colors.border, backgroundColor: colors.surface }]}>
-            <TouchableOpacity
-              style={[styles.tabButton, activeTab === 'search' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
-              onPress={() => setActiveTab('search')}
-            >
-              <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'search' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
-                🔍 Search
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.tabButton, activeTab === 'recent' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
-              onPress={() => setActiveTab('recent')}
-            >
-              <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'recent' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
-                ⏱️ Recent
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.tabButton, activeTab === 'favorites' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
-              onPress={() => setActiveTab('favorites')}
-            >
-              <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'favorites' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
-                ⭐ Favorites
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.tabButton, activeTab === 'recipes' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
-              onPress={() => setActiveTab('recipes')}
-            >
-              <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'recipes' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
-                📝 Recipes ({savedRecipes.length})
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.tabButton, activeTab === 'barcode' && [styles.tabButtonActive, { borderBottomColor: colors.primary }]]}
-              onPress={() => setActiveTab('barcode')}
-            >
-              <Text style={[styles.tabButtonText, { color: colors.textSecondary }, activeTab === 'barcode' && [styles.tabButtonTextActive, { color: colors.primary }]]}>
-                📷 Scan
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Search Tab */}
-          {activeTab === 'search' && (
-            <View style={styles.tabContent}>
-              <TextInput
-                style={[styles.searchInput, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border, placeholderTextColor: colors.textSecondary }]}
-                placeholder="Search foods (e.g., chicken, rice, banana)..."
-                value={searchQuery}
-                onChangeText={(text) => {
-                  setSearchQuery(text);
-                  searchFoods(text);
-                }}
-                placeholderTextColor={colors.textSecondary}
-              />
-
-              {loading ? (
-                <View style={styles.loadingContainer}>
-                  <ActivityIndicator size="large" color={colors.primary} />
-                </View>
-              ) : (
-                <FlatList
-                  scrollEnabled={false}
-                  data={searchResults}
-                  keyExtractor={(item) => item.id}
-                  renderItem={({ item }) => (
-                    <FoodItem food={item} onSelect={() => addMeal(item)} colors={colors} />
-                  )}
-                  ListEmptyComponent={
-                    searchQuery && !loading ? (
-                      <Text style={styles.emptyText}>No foods found. Try different keywords.</Text>
-                    ) : null
-                  }
-                />
-              )}
-            </View>
-          )}
-
-          {/* Recent Tab */}
-          {activeTab === 'recent' && (
-            <View style={styles.tabContent}>
-              <FlatList
-                scrollEnabled={false}
-                data={recentMeals}
-                keyExtractor={(item) => item.id}
-                renderItem={({ item }) => (
-                  <FoodItem food={item} onSelect={() => addMeal(item)} colors={colors} />
-                )}
-                ListEmptyComponent={<Text style={[styles.emptyText, { color: colors.textSecondary }]}>No recent meals</Text>}
-              />
-            </View>
-          )}
-
-          {/* Favorites Tab */}
-          {activeTab === 'favorites' && (
-            <View style={styles.tabContent}>
-              <FlatList
-                scrollEnabled={false}
-                data={favoriteMeals}
-                keyExtractor={(item) => item.id}
-                renderItem={({ item }) => (
-                  <FoodItem food={item} onSelect={() => addMeal(item)} isFavorite colors={colors} />
-                )}
-                ListEmptyComponent={<Text style={[styles.emptyText, { color: colors.textSecondary }]}>No favorite meals</Text>}
-              />
-            </View>
-          )}
-
-          {/* Recipes Tab */}
-          {activeTab === 'recipes' && (
-            <View style={styles.tabContent}>
-              {savedRecipes.length === 0 ? (
-                <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No saved recipes. Create one using the Recipe Builder!</Text>
-              ) : (
-                <FlatList
-                  scrollEnabled={false}
-                  data={savedRecipes}
-                  keyExtractor={(item) => item.id}
-                  renderItem={({ item }) => (
-                    <RecipeItem recipe={item} onSelect={() => addRecipeAsMeal(item)} colors={colors} />
-                  )}
-                />
-              )}
-            </View>
-          )}
-
-          {/* Barcode Scanner Tab */}
-          {activeTab === 'barcode' && (
-            <View style={styles.tabContent}>
-              <TouchableOpacity
-                style={[styles.addMealButton, { marginTop: 20, backgroundColor: colors.primary }]}
-                onPress={openBarcodeScanner}
-              >
-                <Text style={[styles.addMealButtonText, { color: colors.surface }]}>📷 Open Camera & Scan Barcode</Text>
-              </TouchableOpacity>
-              <Text style={[styles.emptyStateSubtext, { marginTop: 20, textAlign: 'center', color: colors.textSecondary }]}>
-                Point camera at product barcode to automatically add it to your meal
-              </Text>
-            </View>
-          )}
-
-          {/* Barcode Scanner Modal */}
-          <Modal
-            visible={barcodeScannerVisible}
-            animationType="slide"
-            onRequestClose={() => setBarcodeScannerVisible(false)}
-          >
-            <SafeAreaView style={[styles.modalContainer, { backgroundColor: colors.background }]}>
-              <View style={[styles.modalHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-                <TouchableOpacity onPress={() => setBarcodeScannerVisible(false)}>
-                  <Text style={[styles.modalCloseButton, { color: colors.text }]}>✕</Text>
-                </TouchableOpacity>
-                <Text style={[styles.modalTitle, { color: colors.text }]}>Enter Barcode</Text>
-                <View style={{ width: 30 }} />
-              </View>
-
-              <View style={[styles.tabContent, { paddingVertical: 20 }]}>
-                <Text style={[styles.label, { color: colors.text, marginBottom: 12, paddingHorizontal: 16 }]}>
-                  📷 Barcode Number
-                </Text>
-                <TextInput
-                  style={[styles.searchInput, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
-                  placeholder="Enter product barcode (e.g., 012000005264)"
-                  value={barcodeInput}
-                  onChangeText={setBarcodeInput}
-                  placeholderTextColor={colors.textSecondary}
-                  keyboardType="numeric"
-                  autoFocus={true}
-                />
-
-                <TouchableOpacity
-                  style={[styles.addMealButton, { marginTop: 20, marginHorizontal: 16, backgroundColor: colors.primary }]}
-                  onPress={handleMockBarcodeScan}
-                >
-                  <Text style={[styles.addMealButtonText, { color: colors.surface }]}>Search Barcode</Text>
-                </TouchableOpacity>
-
-                <View style={{ marginTop: 30, paddingHorizontal: 16 }}>
-                  <Text style={[styles.emptyStateSubtext, { color: colors.textSecondary, marginBottom: 12 }]}>
-                    Sample Barcodes to Try:
-                  </Text>
-                  <Text style={[styles.emptyStateSubtext, { color: colors.textSecondary, fontSize: 12 }]}>
-                    • 012000005264 - Chicken Breast{'\n'}
-                    • 884912345678 - Whole Wheat Bread{'\n'}
-                    • 728371958374 - Greek Yogurt{'\n'}
-                    • 123456789012 - Brown Rice
-                  </Text>
-                </View>
-              </View>
-            </SafeAreaView>
-          </Modal>
-        </SafeAreaView>
-      </Modal>
+      {addMealModal}
     </SafeAreaView>
   );
 }
