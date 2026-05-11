@@ -426,13 +426,6 @@ export default function Dashboard({ userGoals }) {
             >
               <Text style={styles.actionSheetButtonText}>Log Food</Text>
             </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.actionSheetButton}
-              onPress={handleLogExercisePress}
-            >
-              <Text style={styles.actionSheetButtonText}>Log Exercise</Text>
-            </TouchableOpacity>
           </View>
         </TouchableOpacity>
       </Modal>
