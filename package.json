@@ -9,6 +9,7 @@
     "web": "expo start --web"
   },
   "dependencies": {
+    "eas-cli": "^18.11.0",
     "expo": "~54.0.33",
     "expo-barcode-scanner": "^13.0.1",
     "expo-status-bar": "~3.0.9",
