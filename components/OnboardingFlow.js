@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import {
   calculateCalorieTarget,
+  calculateMaintenanceCalories,
   calculateProteinGoal,
   calculateWaterIntake,
   calculateStepGoal,
@@ -22,13 +23,14 @@ export default function OnboardingFlow({ onComplete }) {
   const { colors, isDarkMode } = useTheme();
   const [currentStep, setCurrentStep] = useState(0);
   const [formData, setFormData] = useState({
-    age: '',
-    height: '',
-    weight: '',
-    gender: '',
-    goalWeight: '',
-    activityLevel: '',
-    heightUnit: 'cm',
+    age: '20',
+    height: '6',
+    weight: '105',
+    gender: 'male',
+    goalWeight: '80',
+    activityLevel: 'moderately_active',
+    weightLossPace: 'regular',
+    heightUnit: 'feet',
     weightUnit: 'kg',
   });
   const [results, setResults] = useState(null);
@@ -53,6 +55,13 @@ export default function OnboardingFlow({ onComplete }) {
     setFormData(prev => ({
       ...prev,
       activityLevel: level,
+    }));
+  };
+
+  const handleWeightLossPaceSelect = (pace) => {
+    setFormData(prev => ({
+      ...prev,
+      weightLossPace: pace,
     }));
   };
 
@@ -112,13 +121,23 @@ export default function OnboardingFlow({ onComplete }) {
     const goalWeight = getGoalWeightInKg();
     const activityLevel = getActivityLevelValue(formData.activityLevel);
 
-    const calories = calculateCalorieTarget(weight, height, age, formData.gender, activityLevel);
-    const protein = calculateProteinGoal(goalWeight, activityLevel);
+    const calories = calculateCalorieTarget(
+      weight,
+      height,
+      age,
+      formData.gender,
+      activityLevel,
+      goalWeight,
+      formData.weightLossPace
+    );
+    const maintenanceCalories = calculateMaintenanceCalories(weight, height, age, formData.gender, activityLevel);
+    const protein = calculateProteinGoal(weight, goalWeight, activityLevel);
     const water = calculateWaterIntake(weight, activityLevel);
     const steps = calculateStepGoal(activityLevel);
 
     const goals = {
       calories,
+      maintenanceCalories,
       protein,
       water,
       steps,
@@ -132,6 +151,7 @@ export default function OnboardingFlow({ onComplete }) {
 
     setResults({
       calories,
+      maintenanceCalories,
       protein,
       water,
       steps,
@@ -150,10 +170,37 @@ export default function OnboardingFlow({ onComplete }) {
       case 2:
         return formData.goalWeight;
       case 3:
-        return formData.activityLevel;
+        return formData.activityLevel && formData.weightLossPace;
       default:
         return true;
     }
+  };
+
+  const getCaloriePreviewForPace = (pace) => {
+    const weight = getWeightInKg();
+    const height = getHeightInCm();
+    const age = parseInt(formData.age);
+    const goalWeight = getGoalWeightInKg();
+    const activityLevel = getActivityLevelValue(formData.activityLevel);
+
+    if (!weight || !height || !age || !formData.gender || !formData.activityLevel || !goalWeight) {
+      return null;
+    }
+
+    return calculateCalorieTarget(weight, height, age, formData.gender, activityLevel, goalWeight, pace);
+  };
+
+  const getMaintenancePreview = () => {
+    const weight = getWeightInKg();
+    const height = getHeightInCm();
+    const age = parseInt(formData.age);
+    const activityLevel = getActivityLevelValue(formData.activityLevel);
+
+    if (!weight || !height || !age || !formData.gender || !formData.activityLevel) {
+      return null;
+    }
+
+    return calculateMaintenanceCalories(weight, height, age, formData.gender, activityLevel);
   };
 
   if (results) {
@@ -377,7 +424,7 @@ export default function OnboardingFlow({ onComplete }) {
         {/* Step 3: Activity Level */}
         {currentStep === 3 && (
           <View style={styles.stepContainer}>
-            <Text style={styles.label}>What is your activity level?</Text>
+            <Text style={[styles.label, { color: colors.text }]}>What is your activity level?</Text>
             {[
               { label: 'Sedentary', value: 'sedentary', desc: 'Little or no exercise' },
               {
@@ -412,14 +459,67 @@ export default function OnboardingFlow({ onComplete }) {
                 <Text
                   style={[
                     styles.activityOptionLabel,
-                    formData.activityLevel === option.value && styles.activityOptionLabelActive,
+                    { color: formData.activityLevel === option.value ? colors.surface : colors.text },
                   ]}
                 >
                   {option.label}
                 </Text>
-                <Text style={styles.activityOptionDesc}>{option.desc}</Text>
+                <Text style={[styles.activityOptionDesc, { color: colors.textSecondary }]}>{option.desc}</Text>
               </TouchableOpacity>
             ))}
+
+            {formData.activityLevel ? (
+              <View style={{ marginTop: 18 }}>
+                <Text style={[styles.label, { color: colors.text }]}>Maintenance calories</Text>
+                <Text style={[styles.note, { color: colors.textSecondary }]}>~{getMaintenancePreview()} kcal/day</Text>
+
+                <Text style={[styles.label, { marginTop: 16, color: colors.text }]}>How fast do you want to lose weight?</Text>
+                {[
+                  {
+                    key: 'mild',
+                    title: 'Mild weight loss',
+                    pace: '0.25 kg/week',
+                  },
+                  {
+                    key: 'regular',
+                    title: 'Regular weight loss',
+                    pace: '0.5 kg/week',
+                  },
+                  {
+                    key: 'extreme',
+                    title: 'Extreme weight loss',
+                    pace: '1 kg/week',
+                  },
+                ].map((option) => {
+                  const optionCalories = getCaloriePreviewForPace(option.key);
+                  const isSelected = formData.weightLossPace === option.key;
+
+                  return (
+                    <TouchableOpacity
+                      key={option.key}
+                      style={[
+                        styles.activityOption,
+                        isSelected && [styles.activityOptionActive, { backgroundColor: colors.primary }],
+                        !isSelected && { borderColor: colors.border },
+                      ]}
+                      onPress={() => handleWeightLossPaceSelect(option.key)}
+                    >
+                      <Text
+                        style={[
+                          styles.activityOptionLabel,
+                          { color: isSelected ? colors.surface : colors.text },
+                        ]}
+                      >
+                        {option.title}
+                      </Text>
+                      <Text style={[styles.activityOptionDesc, { color: isSelected ? colors.surface : colors.textSecondary }]}>
+                        {option.pace} • {optionCalories ? `${optionCalories} kcal/day` : '-- kcal/day'}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ) : null}
           </View>
         )}
 
@@ -475,9 +575,11 @@ function SummaryScreen({ results, formData, onComplete }) {
     // Create goals object
     const goals = {
       calories: results.calories,
+      maintenanceCalories: results.maintenanceCalories,
       protein: results.protein,
       water: results.water,
       steps: results.steps,
+      weightLossPace: formData.weightLossPace,
       goalWeight: parseFloat(formData.goalWeight),
       currentWeight: parseFloat(formData.weight),
       age: parseInt(formData.age),

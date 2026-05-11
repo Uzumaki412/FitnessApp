@@ -1,13 +1,13 @@
 /**
- * Calculate daily calorie target using Mifflin-St Jeor formula
+ * Calculate maintenance calories using Mifflin-St Jeor formula
  * @param {number} weight - Weight in kg
  * @param {number} height - Height in cm
  * @param {number} age - Age in years
  * @param {string} gender - 'male' or 'female'
  * @param {number} activityLevel - 1.2 (sedentary) to 1.9 (very active)
- * @returns {number} Daily calorie target
+ * @returns {number} Daily maintenance calories
  */
-export const calculateCalorieTarget = (weight, height, age, gender, activityLevel) => {
+export const calculateMaintenanceCalories = (weight, height, age, gender, activityLevel) => {
   let bmr;
 
   if (gender.toLowerCase() === 'male') {
@@ -20,15 +20,46 @@ export const calculateCalorieTarget = (weight, height, age, gender, activityLeve
 };
 
 /**
+ * Calculate daily calorie target using Mifflin-St Jeor formula
+ * @param {number} weight - Weight in kg
+ * @param {number} height - Height in cm
+ * @param {number} age - Age in years
+ * @param {string} gender - 'male' or 'female'
+ * @param {number} activityLevel - 1.2 (sedentary) to 1.9 (very active)
+ * @param {number} goalWeight - Goal weight in kg
+ * @param {string} weightLossPace - 'mild' | 'regular' | 'extreme'
+ * @returns {number} Daily calorie target
+ */
+export const calculateCalorieTarget = (weight, height, age, gender, activityLevel, goalWeight, weightLossPace = 'regular') => {
+  const maintenanceCalories = calculateMaintenanceCalories(weight, height, age, gender, activityLevel);
+  const isCutting = typeof goalWeight === 'number' && !Number.isNaN(goalWeight) ? goalWeight < weight : false;
+
+  if (!isCutting) {
+    return maintenanceCalories;
+  }
+
+  const dailyDeficitByPace = {
+    mild: 275,
+    regular: 550,
+    extreme: 1100,
+  };
+  const selectedDeficit = dailyDeficitByPace[weightLossPace] || dailyDeficitByPace.regular;
+  const minimumCalories = gender.toLowerCase() === 'male' ? 1500 : 1200;
+
+  return Math.max(Math.round(maintenanceCalories - selectedDeficit), minimumCalories);
+};
+
+/**
  * Calculate daily protein goal in grams
+ * @param {number} currentWeight - Current weight in kg
  * @param {number} goalWeight - Goal weight in kg
  * @param {number} activityLevel - Activity level multiplier
  * @returns {number} Daily protein goal in grams
  */
-export const calculateProteinGoal = (goalWeight, activityLevel) => {
-  // 1.6-2.2g per kg for fitness goals, adjusted by activity level
-  const proteinPerKg = 1.6 + (activityLevel - 1.2) * 0.5;
-  return Math.round(goalWeight * proteinPerKg);
+export const calculateProteinGoal = (currentWeight, goalWeight, activityLevel) => {
+  const proteinPerKg = 1.8 + (activityLevel - 1.2) * 0.35;
+  const baseTarget = Math.max(currentWeight, goalWeight) * proteinPerKg;
+  return Math.round(baseTarget);
 };
 
 /**

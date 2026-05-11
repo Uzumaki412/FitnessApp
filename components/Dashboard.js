@@ -1,7 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  Animated,
+  Dimensions,
   Modal,
+  PanResponder,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -11,16 +14,10 @@ import {
   View,
 } from 'react-native';
 import { useTheme } from '../contexts/ThemeContext';
+import { searchUsdaFoods } from '../services/usdaFoodDataCentral';
 
 const APP_TABS = ['diary', 'foods', 'more'];
-const MEAL_SECTIONS = ['Uncategorized', 'Breakfast', 'Lunch', 'Dinner', 'Snacks'];
-const MOCK_FOODS = [
-  { name: 'Chicken Breast', servingSize: '100g', calories: 165, protein: 31, carbs: 0, fats: 3.6 },
-  { name: 'Brown Rice', servingSize: '100g', calories: 111, protein: 2.6, carbs: 23, fats: 0.9 },
-  { name: 'Greek Yogurt', servingSize: '170g', calories: 100, protein: 17, carbs: 7, fats: 0.5 },
-  { name: 'Banana', servingSize: '1 medium', calories: 89, protein: 1.1, carbs: 23, fats: 0.3 },
-  { name: 'Whole Wheat Bread', servingSize: '1 slice', calories: 80, protein: 4, carbs: 14, fats: 1 },
-];
+const MEAL_SECTIONS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 
 function getInitialFoodDraft() {
   return {
@@ -34,24 +31,51 @@ function getInitialFoodDraft() {
   };
 }
 
+const METRIC_PAGES = [
+  [
+    { key: 'protein', label: 'Protein eaten', unit: 'g' },
+    { key: 'carbs', label: 'Carbs eaten', unit: 'g' },
+    { key: 'fats', label: 'Fat eaten', unit: 'g' },
+  ],
+  [
+    { key: 'fiber', label: 'Fiber eaten', unit: 'g' },
+    { key: 'sugar', label: 'Sugar eaten', unit: 'g' },
+    { key: 'sodium', label: 'Sodium eaten', unit: 'mg' },
+  ],
+  [
+    { key: 'steps', label: 'Steps', unit: '' },
+    { key: 'water', label: 'Water drank', unit: 'L' },
+  ],
+];
+
 export default function Dashboard({ userGoals }) {
   const { isDarkMode } = useTheme();
   const [activeTab, setActiveTab] = useState('diary');
   const [diaryFoods, setDiaryFoods] = useState([]);
-  const [diaryAddMenuOpen, setDiaryAddMenuOpen] = useState(false);
-  const [activeMealSectionMenu, setActiveMealSectionMenu] = useState(null);
   const [addFoodModalVisible, setAddFoodModalVisible] = useState(false);
   const [editFoodModalVisible, setEditFoodModalVisible] = useState(false);
-  const [selectedSectionForAdd, setSelectedSectionForAdd] = useState('Uncategorized');
+  const [quickAddVisible, setQuickAddVisible] = useState(false);
+  const [selectedSectionForAdd, setSelectedSectionForAdd] = useState('Breakfast');
   const [foodQuery, setFoodQuery] = useState('');
+  const [foodResults, setFoodResults] = useState([]);
+  const [foodSearchLoading, setFoodSearchLoading] = useState(false);
+  const [foodSearchError, setFoodSearchError] = useState('');
   const [foodDraft, setFoodDraft] = useState(getInitialFoodDraft());
   const [editingFoodId, setEditingFoodId] = useState(null);
-  const [collapsedSections, setCollapsedSections] = useState({});
+  const [metricPage, setMetricPage] = useState(0);
 
   const caloriesTarget = userGoals?.calories || 2200;
-  const expenditure = Math.round(caloriesTarget * 1.14);
+  const expenditure = caloriesTarget;
   const consumed = diaryFoods.reduce((sum, item) => sum + item.calories, 0);
-  const remaining = Math.max(expenditure - consumed, 0);
+  const proteinConsumed = diaryFoods.reduce((sum, item) => sum + item.protein, 0);
+  const carbsConsumed = diaryFoods.reduce((sum, item) => sum + item.carbs, 0);
+  const fatsConsumed = diaryFoods.reduce((sum, item) => sum + item.fats, 0);
+  const proteinTarget = Math.round(userGoals?.protein || ((caloriesTarget * 0.3) / 4));
+  const fatsTarget = Math.round((caloriesTarget * 0.25) / 9);
+  const carbsTarget = Math.max(
+    Math.round((caloriesTarget - proteinTarget * 4 - fatsTarget * 9) / 4),
+    0
+  );
 
   const ui = useMemo(
     () => ({
@@ -69,29 +93,73 @@ export default function Dashboard({ userGoals }) {
     [isDarkMode]
   );
 
-  const filteredFoods = useMemo(() => {
-    const query = foodQuery.trim().toLowerCase();
-    if (!query) return MOCK_FOODS;
-    return MOCK_FOODS.filter((food) => food.name.toLowerCase().includes(query));
-  }, [foodQuery]);
+  useEffect(() => {
+    if (!addFoodModalVisible) {
+      return;
+    }
+
+    const query = foodQuery.trim();
+    if (query.length < 2) {
+      setFoodResults([]);
+      setFoodSearchError('');
+      setFoodSearchLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        setFoodSearchLoading(true);
+        setFoodSearchError('');
+        const results = await searchUsdaFoods(query, controller.signal);
+        setFoodResults(results);
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          return;
+        }
+        setFoodResults([]);
+        setFoodSearchError('Could not fetch USDA foods right now.');
+      } finally {
+        setFoodSearchLoading(false);
+      }
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [foodQuery, addFoodModalVisible]);
 
   const openAddFoodModal = (sectionName) => {
     setSelectedSectionForAdd(sectionName);
     setFoodQuery('');
+    setFoodResults([]);
+    setFoodSearchError('');
     setFoodDraft(getInitialFoodDraft());
     setAddFoodModalVisible(true);
   };
 
-  const handlePresetSelect = (food) => {
-    setFoodDraft({
+  const extractServingSizeValue = (servingSizeStr) => {
+    const match = servingSizeStr.match(/^([\d.]+)/);
+    return match ? parseFloat(match[1]) : 100;
+  };
+
+  const addUsdaFoodToDiary = (food) => {
+    const nextFood = {
+      id: Date.now().toString(),
+      section: selectedSectionForAdd,
       name: food.name,
-      servingAmount: '1',
-      servingSize: food.servingSize,
-      calories: String(food.calories),
-      protein: String(food.protein),
-      carbs: String(food.carbs),
-      fats: String(food.fats),
-    });
+      servingAmount: 1,
+      servingSize: food.servingSize || '100 g',
+      originalServingSize: food.servingSize || '100 g',
+      calories: Math.round(food.calories || 0),
+      protein: Math.round((food.protein || 0) * 10) / 10,
+      carbs: Math.round((food.carbs || 0) * 10) / 10,
+      fats: Math.round((food.fats || 0) * 10) / 10,
+    };
+
+    setDiaryFoods((prev) => [...prev, nextFood]);
+    setAddFoodModalVisible(false);
   };
 
   const saveFoodToDiary = () => {
@@ -152,6 +220,7 @@ export default function Dashboard({ userGoals }) {
               name: foodDraft.name.trim() || food.name,
               servingAmount,
               servingSize: foodDraft.servingSize.trim() || food.servingSize,
+              originalServingSize: food.originalServingSize || food.servingSize,
               calories: Math.round(calories * servingAmount),
               protein: Math.round(protein * servingAmount * 10) / 10,
               carbs: Math.round(carbs * servingAmount * 10) / 10,
@@ -164,6 +233,24 @@ export default function Dashboard({ userGoals }) {
     setEditingFoodId(null);
   };
 
+  const handlePlusPress = () => {
+    setQuickAddVisible(true);
+  };
+
+  const handleLogFoodPress = () => {
+    setQuickAddVisible(false);
+    openAddFoodModal('Breakfast');
+  };
+
+  const handleLogExercisePress = () => {
+    setQuickAddVisible(false);
+    Alert.alert('Exercise', 'Exercise logging will be added next.');
+  };
+
+  const deleteFoodFromDiary = (foodId) => {
+    setDiaryFoods((prev) => prev.filter((item) => item.id !== foodId));
+  };
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: ui.page }]}> 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -172,38 +259,13 @@ export default function Dashboard({ userGoals }) {
             ui={ui}
             consumed={consumed}
             expenditure={expenditure}
-            remaining={remaining}
             diaryFoods={diaryFoods}
-            onToggleAddMenu={() => setDiaryAddMenuOpen((value) => !value)}
-            onSelectAddAction={(action) => {
-              setDiaryAddMenuOpen(false);
-              if (action === 'food') {
-                openAddFoodModal('Uncategorized');
-                return;
-              }
-              Alert.alert('Exercise', 'Exercise logging is not added yet.');
-            }}
-            addMenuOpen={diaryAddMenuOpen}
-            activeMealSectionMenu={activeMealSectionMenu}
-            onToggleMealSectionMenu={(sectionName) => {
-              setActiveMealSectionMenu((current) => (current === sectionName ? null : sectionName));
-            }}
-            onSelectMealSectionAction={(action, sectionName) => {
-              setActiveMealSectionMenu(null);
-              if (action === 'food') {
-                openAddFoodModal(sectionName);
-                return;
-              }
-              Alert.alert('Exercise', `Add Exercise to ${sectionName} will be added soon.`);
-            }}
             onFoodPress={openEditFoodModal}
-            collapsedSections={collapsedSections}
-            onToggleSectionCollapse={(sectionName) => {
-              setCollapsedSections((prev) => ({
-                ...prev,
-                [sectionName]: !prev[sectionName],
-              }));
-            }}
+            onDeleteFood={deleteFoodFromDiary}
+            metricPage={metricPage}
+            onSetMetricPage={setMetricPage}
+            macroTotals={{ consumed, proteinConsumed, carbsConsumed, fatsConsumed }}
+            macroTargets={{ proteinTarget, carbsTarget, fatsTarget }}
           />
         )}
 
@@ -219,7 +281,7 @@ export default function Dashboard({ userGoals }) {
       <Modal visible={addFoodModalVisible} animationType="slide" onRequestClose={() => setAddFoodModalVisible(false)}>
         <SafeAreaView style={[styles.container, { backgroundColor: ui.page }]}>
           <View style={[styles.modalTopBar, { borderBottomColor: ui.line }]}> 
-            <Text style={[styles.modalHeaderText, { color: ui.text }]}>Add Food to {selectedSectionForAdd}</Text>
+            <Text style={[styles.modalHeaderText, { color: ui.text }]}>Add Food</Text>
             <TouchableOpacity onPress={() => setAddFoodModalVisible(false)}>
               <Text style={[styles.modalCloseText, { color: ui.textSoft }]}>Close</Text>
             </TouchableOpacity>
@@ -227,89 +289,33 @@ export default function Dashboard({ userGoals }) {
           <ScrollView contentContainerStyle={styles.modalFormContent}>
             <TextInput
               style={[styles.formInput, { color: ui.text, borderColor: ui.line, backgroundColor: ui.card }]}
-              placeholder="Search preset foods"
+              placeholder="Search USDA foods"
               placeholderTextColor={ui.textSoft}
               value={foodQuery}
               onChangeText={setFoodQuery}
             />
+            {foodSearchLoading ? <Text style={[styles.searchStatusText, { color: ui.textSoft }]}>Searching USDA...</Text> : null}
+            {foodSearchError ? <Text style={[styles.searchStatusText, { color: '#FF9B88' }]}>{foodSearchError}</Text> : null}
+            {!foodSearchLoading && !foodSearchError && foodQuery.trim().length > 0 && foodQuery.trim().length < 2 ? (
+              <Text style={[styles.searchStatusText, { color: ui.textSoft }]}>Type at least 2 characters to search.</Text>
+            ) : null}
             <View style={styles.presetList}>
-              {filteredFoods.map((food) => (
+              {foodResults.map((food) => (
                 <TouchableOpacity
-                  key={food.name}
+                  key={food.fdcId}
                   style={[styles.presetPill, { backgroundColor: ui.cardAlt }]}
-                  onPress={() => handlePresetSelect(food)}
+                  onPress={() => addUsdaFoodToDiary(food)}
                 >
                   <Text style={[styles.presetPillText, { color: ui.text }]}>{food.name}</Text>
+                  <Text style={[styles.presetMetaText, { color: ui.textSoft }]}>
+                    {Math.round(food.calories)} cal • P {food.protein}g • C {food.carbs}g • F {food.fats}g
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
-
-            <TextInput
-              style={[styles.formInput, { color: ui.text, borderColor: ui.line, backgroundColor: ui.card }]}
-              placeholder="Food name"
-              placeholderTextColor={ui.textSoft}
-              value={foodDraft.name}
-              onChangeText={(name) => setFoodDraft((prev) => ({ ...prev, name }))}
-            />
-            <View style={styles.inlineFormRow}>
-              <TextInput
-                style={[styles.formInput, styles.inlineInput, { color: ui.text, borderColor: ui.line, backgroundColor: ui.card }]}
-                placeholder="Serving amount"
-                placeholderTextColor={ui.textSoft}
-                keyboardType="decimal-pad"
-                value={foodDraft.servingAmount}
-                onChangeText={(servingAmount) => setFoodDraft((prev) => ({ ...prev, servingAmount }))}
-              />
-              <TextInput
-                style={[styles.formInput, styles.inlineInput, { color: ui.text, borderColor: ui.line, backgroundColor: ui.card }]}
-                placeholder="Serving size"
-                placeholderTextColor={ui.textSoft}
-                value={foodDraft.servingSize}
-                onChangeText={(servingSize) => setFoodDraft((prev) => ({ ...prev, servingSize }))}
-              />
-            </View>
-
-            <Text style={[styles.macroHeader, { color: ui.text }]}>Macros per serving</Text>
-            <View style={styles.inlineFormRow}>
-              <TextInput
-                style={[styles.formInput, styles.inlineInput, { color: ui.text, borderColor: ui.line, backgroundColor: ui.card }]}
-                placeholder="Calories"
-                placeholderTextColor={ui.textSoft}
-                keyboardType="decimal-pad"
-                value={foodDraft.calories}
-                onChangeText={(calories) => setFoodDraft((prev) => ({ ...prev, calories }))}
-              />
-              <TextInput
-                style={[styles.formInput, styles.inlineInput, { color: ui.text, borderColor: ui.line, backgroundColor: ui.card }]}
-                placeholder="Protein"
-                placeholderTextColor={ui.textSoft}
-                keyboardType="decimal-pad"
-                value={foodDraft.protein}
-                onChangeText={(protein) => setFoodDraft((prev) => ({ ...prev, protein }))}
-              />
-            </View>
-            <View style={styles.inlineFormRow}>
-              <TextInput
-                style={[styles.formInput, styles.inlineInput, { color: ui.text, borderColor: ui.line, backgroundColor: ui.card }]}
-                placeholder="Carbs"
-                placeholderTextColor={ui.textSoft}
-                keyboardType="decimal-pad"
-                value={foodDraft.carbs}
-                onChangeText={(carbs) => setFoodDraft((prev) => ({ ...prev, carbs }))}
-              />
-              <TextInput
-                style={[styles.formInput, styles.inlineInput, { color: ui.text, borderColor: ui.line, backgroundColor: ui.card }]}
-                placeholder="Fats"
-                placeholderTextColor={ui.textSoft}
-                keyboardType="decimal-pad"
-                value={foodDraft.fats}
-                onChangeText={(fats) => setFoodDraft((prev) => ({ ...prev, fats }))}
-              />
-            </View>
-
-            <TouchableOpacity style={[styles.modalActionButton, { backgroundColor: ui.accent }]} onPress={saveFoodToDiary}>
-              <Text style={styles.modalActionText}>Save Food</Text>
-            </TouchableOpacity>
+            {!foodSearchLoading && foodQuery.trim().length >= 2 && foodResults.length === 0 && !foodSearchError ? (
+              <Text style={[styles.searchStatusText, { color: ui.textSoft }]}>No foods found.</Text>
+            ) : null}
           </ScrollView>
         </SafeAreaView>
       </Modal>
@@ -323,13 +329,6 @@ export default function Dashboard({ userGoals }) {
             </TouchableOpacity>
           </View>
           <ScrollView contentContainerStyle={styles.modalFormContent}>
-            <TextInput
-              style={[styles.formInput, { color: ui.text, borderColor: ui.line, backgroundColor: ui.card }]}
-              placeholder="Food name"
-              placeholderTextColor={ui.textSoft}
-              value={foodDraft.name}
-              onChangeText={(name) => setFoodDraft((prev) => ({ ...prev, name }))}
-            />
             <View style={styles.inlineFormRow}>
               <TextInput
                 style={[styles.formInput, styles.inlineInput, { color: ui.text, borderColor: ui.line, backgroundColor: ui.card }]}
@@ -344,7 +343,23 @@ export default function Dashboard({ userGoals }) {
                 placeholder="Serving size"
                 placeholderTextColor={ui.textSoft}
                 value={foodDraft.servingSize}
-                onChangeText={(servingSize) => setFoodDraft((prev) => ({ ...prev, servingSize }))}
+                onChangeText={(servingSize) => {
+                  const editingFood = diaryFoods.find((f) => f.id === editingFoodId);
+                  if (!editingFood) return;
+                  
+                  const originalValue = extractServingSizeValue(editingFood.originalServingSize || editingFood.servingSize);
+                  const newValue = extractServingSizeValue(servingSize);
+                  const ratio = originalValue > 0 ? newValue / originalValue : 1;
+                  
+                  setFoodDraft((prev) => ({
+                    ...prev,
+                    servingSize,
+                    calories: String(Math.round((parseFloat(prev.calories) * ratio) * 100) / 100),
+                    protein: String(Math.round((parseFloat(prev.protein) * ratio) * 10) / 10),
+                    carbs: String(Math.round((parseFloat(prev.carbs) * ratio) * 10) / 10),
+                    fats: String(Math.round((parseFloat(prev.fats) * ratio) * 10) / 10),
+                  }));
+                }}
               />
             </View>
 
@@ -393,7 +408,36 @@ export default function Dashboard({ userGoals }) {
         </SafeAreaView>
       </Modal>
 
-      <BottomBar ui={ui} activeTab={activeTab} onChangeTab={setActiveTab} />
+      <Modal
+        visible={quickAddVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setQuickAddVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.actionSheetBackdrop}
+          activeOpacity={1}
+          onPress={() => setQuickAddVisible(false)}
+        >
+          <View style={styles.actionSheet}>
+            <TouchableOpacity
+              style={styles.actionSheetButton}
+              onPress={handleLogFoodPress}
+            >
+              <Text style={styles.actionSheetButtonText}>Log Food</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.actionSheetButton}
+              onPress={handleLogExercisePress}
+            >
+              <Text style={styles.actionSheetButtonText}>Log Exercise</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      <BottomBar ui={ui} activeTab={activeTab} onChangeTab={setActiveTab} onPlusPress={handlePlusPress} />
     </SafeAreaView>
   );
 }
@@ -404,135 +448,157 @@ function DiaryScreen({
   ui,
   consumed,
   expenditure,
-  remaining,
   diaryFoods,
-  onToggleAddMenu,
-  onSelectAddAction,
-  addMenuOpen,
-  activeMealSectionMenu,
-  onToggleMealSectionMenu,
-  onSelectMealSectionAction,
   onFoodPress,
-  collapsedSections,
-  onToggleSectionCollapse,
+  onDeleteFood,
+  metricPage,
+  onSetMetricPage,
+  macroTotals,
+  macroTargets,
 }) {
+  const calorieProgress = expenditure > 0 ? Math.min(consumed / expenditure, 1) : 0;
+
+  const metricValues = {
+    calories: Math.round(macroTotals.consumed),
+    protein: Math.round(macroTotals.proteinConsumed * 10) / 10,
+    carbs: Math.round(macroTotals.carbsConsumed * 10) / 10,
+    fats: Math.round(macroTotals.fatsConsumed * 10) / 10,
+    fiber: 0,
+    sugar: 0,
+    sodium: 0,
+    steps: 0,
+    water: 0,
+  };
+
+  const metricTargets = {
+    protein: macroTargets.proteinTarget,
+    carbs: macroTargets.carbsTarget,
+    fats: macroTargets.fatsTarget,
+  };
+
   return (
     <>
       <View style={styles.diaryHeaderWrap}>
         <View style={styles.headerRow}>
           <Text style={[styles.dayTitle, { color: ui.text }]}>Today</Text>
-          <View style={styles.headerIcons}>
-            <TouchableOpacity onPress={onToggleAddMenu} style={styles.diaryPlusButton} activeOpacity={0.75}>
-              <Text style={[styles.headerIcon, { color: ui.text }]}>＋</Text>
-            </TouchableOpacity>
-            <Text style={[styles.headerIcon, { color: ui.text }]}>⋯</Text>
-          </View>
-        </View>
-
-        {addMenuOpen && (
-          <>
-            <TouchableOpacity style={styles.addMenuBackdrop} activeOpacity={1} onPress={onToggleAddMenu} />
-            <View style={[styles.addMenu, { backgroundColor: ui.card, borderColor: ui.line }]}> 
-              <TouchableOpacity
-                style={[styles.addMenuItem, { borderBottomColor: ui.line }]}
-                onPress={() => onSelectAddAction('food')}
-              >
-                <Text style={[styles.addMenuText, { color: ui.text }]}>Add Food</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.addMenuItem}
-                onPress={() => onSelectAddAction('exercise')}
-              >
-                <Text style={[styles.addMenuText, { color: ui.text }]}>Add Exercise</Text>
-              </TouchableOpacity>
-            </View>
-          </>
-        )}
-      </View>
-
-      <View style={[styles.card, { backgroundColor: ui.card }]}> 
-        <View style={styles.rowBetween}>
-          <Text style={[styles.energyTitle, { color: ui.text }]}>ENERGY SUMMARY</Text>
-          <Text style={[styles.energyTitle, { color: ui.text }]}>TARGET</Text>
-        </View>
-
-        <View style={styles.ringsRow}>
-          <RingMetric label="Consumed" value={consumed} ui={ui} />
-          <RingMetric label="Expenditure" value={expenditure} ui={ui} highlight />
-          <RingMetric label="Remaining" value={remaining} ui={ui} />
         </View>
       </View>
 
       <View style={[styles.card, { backgroundColor: ui.card }]}> 
-        <Text style={[styles.waterTitle, { color: ui.text }]}>Total Water - No Data</Text>
-        <View style={[styles.waterBar, { backgroundColor: ui.ringMuted }]}> 
-          <View style={[styles.waterBarFill, { backgroundColor: ui.cyan, width: '18%' }]} />
-        </View>
         <View style={styles.rowBetween}>
-          <TouchableOpacity>
-            <Text style={[styles.linkText, { color: ui.cyan }]}>＋ ADD CUSTOM</Text>
-          </TouchableOpacity>
-          <TouchableOpacity>
-            <Text style={[styles.linkText, { color: ui.cyan }]}>⚙ WATER SETTINGS</Text>
-          </TouchableOpacity>
+          <Text style={[styles.energyTitle, { color: ui.text }]}>Calories eaten</Text>
+          <Text style={[styles.energyTitle, { color: ui.textSoft }]}>{expenditure} target</Text>
         </View>
-      </View>
 
-      {MEAL_SECTIONS.map((name) => {
-        const sectionFoods = diaryFoods.filter((food) => food.section === name);
-        const isCollapsed = collapsedSections[name];
-        return (
-          <View key={name} style={styles.mealSectionWrap}>
-            <View style={[styles.mealRow, { backgroundColor: ui.card }]}> 
-              <TouchableOpacity
-                onPress={() => onToggleMealSectionMenu(name)}
-                style={styles.mealPlusTap}
-                activeOpacity={0.75}
-              >
-                <Text style={[styles.mealPlus, { color: ui.cyan }]}>＋</Text>
-              </TouchableOpacity>
-              <Text style={[styles.mealName, { color: ui.text }]}>{name}</Text>
-              <TouchableOpacity onPress={() => onToggleSectionCollapse(name)}>
-                <Text style={[styles.chevron, { color: ui.textSoft }]}>{isCollapsed ? '›' : '⌄'}</Text>
-              </TouchableOpacity>
-            </View>
+        <View style={styles.calorieRow}>
+          <Text style={[styles.calorieValue, { color: ui.text }]}>{consumed}</Text>
+          <Text style={[styles.calorieTarget, { color: ui.textSoft }]}>/{expenditure}</Text>
+        </View>
 
-            {activeMealSectionMenu === name && (
-              <View style={[styles.mealInlineMenu, { backgroundColor: ui.cardAlt, borderColor: ui.line }]}>
-                <TouchableOpacity
-                  style={[styles.mealInlineMenuItem, { borderBottomColor: ui.line }]}
-                  onPress={() => onSelectMealSectionAction('food', name)}
-                >
-                  <Text style={[styles.mealInlineMenuText, { color: ui.text }]}>Add Food to {name}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.mealInlineMenuItem}
-                  onPress={() => onSelectMealSectionAction('exercise', name)}
-                >
-                  <Text style={[styles.mealInlineMenuText, { color: ui.text }]}>Add Exercise</Text>
-                </TouchableOpacity>
+        <View style={styles.calorieTrack}>
+          <View
+            style={[
+              styles.calorieTrackFill,
+              { backgroundColor: ui.accent, width: `${Math.max(calorieProgress * 100, 8)}%` },
+            ]}
+          />
+        </View>
+
+        <View style={styles.metricsGrid}>
+          {METRIC_PAGES[0].map((metric) => (
+            <View key={metric.key} style={[styles.metricCard, { backgroundColor: ui.cardAlt, borderColor: ui.line }]}>
+              <Text style={[styles.metricLabel, { color: ui.textSoft }]}>{metric.label}</Text>
+              <View style={styles.metricValueRow}>
+                <Text style={[styles.metricValue, { color: ui.text }]}>{metricValues[metric.key]}</Text>
+                {metric.unit ? <Text style={[styles.metricUnit, { color: ui.textSoft }]}>{metric.unit}</Text> : null}
+                {metricTargets[metric.key] !== undefined ? (
+                  <Text style={[styles.metricTarget, { color: ui.textSoft }]}> / {metricTargets[metric.key]}{metric.unit}</Text>
+                ) : null}
               </View>
-            )}
+            </View>
+          ))}
+        </View>
+      </View>
 
-            {!isCollapsed && sectionFoods.map((food) => (
-              <TouchableOpacity
-                key={food.id}
-                style={[styles.diaryFoodRow, { backgroundColor: ui.cardAlt, borderColor: ui.line }]}
-                onPress={() => onFoodPress(food)}
-              >
-                <View style={styles.diaryFoodInfo}>
-                  <Text style={[styles.diaryFoodName, { color: ui.text }]}>{food.name}</Text>
-                  <Text style={[styles.diaryFoodMeta, { color: ui.textSoft }]}>
-                    {food.servingAmount} x {food.servingSize} • P {food.protein}g • C {food.carbs}g • F {food.fats}g
-                  </Text>
-                </View>
-                <Text style={[styles.diaryFoodCalories, { color: ui.text }]}>{food.calories} cal</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        );
-      })}
+      {diaryFoods.map((food) => (
+        <DiaryFoodRow
+          key={food.id}
+          food={food}
+          ui={ui}
+          onFoodPress={onFoodPress}
+          onDeleteFood={onDeleteFood}
+        />
+      ))}
     </>
+  );
+}
+
+function DiaryFoodRow({ food, ui, onFoodPress, onDeleteFood }) {
+  const translateX = React.useRef(new Animated.Value(0)).current;
+
+  const panResponder = React.useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gestureState) => (
+        Math.abs(gestureState.dx) > 8 && Math.abs(gestureState.dx) > Math.abs(gestureState.dy)
+      ),
+      onPanResponderMove: (_, gestureState) => {
+        const nextX = Math.min(0, Math.max(gestureState.dx, -88));
+        translateX.setValue(nextX);
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        const shouldOpen = gestureState.dx < -44;
+        Animated.spring(translateX, {
+          toValue: shouldOpen ? -88 : 0,
+          useNativeDriver: true,
+          bounciness: 0,
+        }).start();
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(translateX, {
+          toValue: 0,
+          useNativeDriver: true,
+          bounciness: 0,
+        }).start();
+      },
+    })
+  ).current;
+
+  const closeRow = () => {
+    Animated.spring(translateX, {
+      toValue: 0,
+      useNativeDriver: true,
+      bounciness: 0,
+    }).start();
+  };
+
+  return (
+    <View style={styles.diaryFoodSwipeWrap}>
+      <TouchableOpacity
+        style={styles.diaryFoodDeleteAction}
+        onPress={() => {
+          closeRow();
+          onDeleteFood(food.id);
+        }}
+      >
+        <Text style={styles.diaryFoodDeleteText}>Delete</Text>
+      </TouchableOpacity>
+
+      <Animated.View style={{ transform: [{ translateX }] }} {...panResponder.panHandlers}>
+        <TouchableOpacity
+          style={[styles.diaryFoodRow, { backgroundColor: ui.cardAlt, borderColor: ui.line }]}
+          onPress={() => onFoodPress(food)}
+          activeOpacity={0.85}
+        >
+          <View style={styles.diaryFoodInfo}>
+            <Text style={[styles.diaryFoodName, { color: ui.text }]}>{food.name}</Text>
+            <Text style={[styles.diaryFoodMeta, { color: ui.textSoft }]}>
+              {food.servingAmount} x {food.servingSize} • P {food.protein}g • C {food.carbs}g • F {food.fats}g
+            </Text>
+          </View>
+          <Text style={[styles.diaryFoodCalories, { color: ui.text }]}>{food.calories} cal</Text>
+        </TouchableOpacity>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -574,14 +640,7 @@ function FoodsScreen({ ui }) {
         <Text style={[styles.quickTitle, { color: ui.text }]}>Quick Actions</Text>
         <View style={styles.quickGrid}>
           {[
-            'Suggest Food',
             'Add Food',
-            'Scan Food',
-            'Add Biometric',
-            'Add Note',
-            'New Fast',
-            'Add Exercise',
-            'Photo Log',
           ].map((item) => (
             <TouchableOpacity key={item} style={styles.quickItem}>
               <View style={[styles.quickBubble, { backgroundColor: ui.cardAlt }]}>
@@ -592,6 +651,13 @@ function FoodsScreen({ ui }) {
           ))}
         </View>
       </View>
+
+      <TouchableOpacity
+        style={[styles.logExerciseBtn, { backgroundColor: ui.accent }]}
+        onPress={handleLogExercisePress}
+      >
+        <Text style={styles.logExerciseBtnText}>Log Exercise</Text>
+      </TouchableOpacity>
     </>
   );
 }
@@ -637,42 +703,21 @@ function MoreScreen({ ui }) {
   );
 }
 
-function BottomBar({ ui, activeTab, onChangeTab }) {
+function BottomBar({ ui, activeTab, onChangeTab, onPlusPress }) {
   return (
-    <View style={[styles.bottomBar, { backgroundColor: '#252B45', borderTopColor: '#313956' }]}> 
-      <TouchableOpacity style={styles.tabMini} onPress={() => onChangeTab('diary')}>
-        <Text style={[styles.tabMiniText, { color: activeTab === 'diary' ? ui.accent : '#8D95B4' }]}>Diary</Text>
-      </TouchableOpacity>
-
-      <View style={styles.plusWrap}>
-        <View style={[styles.plusBtn, { backgroundColor: ui.accent }]}>
-          <Text style={styles.plusText}>＋</Text>
-        </View>
-      </View>
-
-      <TouchableOpacity style={styles.tabMini} onPress={() => onChangeTab('foods')}>
-        <Text style={[styles.tabMiniText, { color: activeTab === 'foods' ? ui.accent : '#8D95B4' }]}>Foods</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.tabMini} onPress={() => onChangeTab('more')}>
-        <Text style={[styles.tabMiniText, { color: activeTab === 'more' ? ui.accent : '#8D95B4' }]}>More</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
-
-function RingMetric({ label, value, ui, highlight }) {
-  return (
-    <View style={styles.ringCol}>
-      <View
-        style={[
-          styles.ring,
-          { borderColor: highlight ? '#A85BD2' : ui.ringMuted },
-        ]}
+    <View style={[styles.bottomBar, { borderColor: ui.line }]}> 
+      <TouchableOpacity
+        style={[styles.navCircle, activeTab === 'diary' && styles.navCircleActive]}
+        onPress={() => onChangeTab('diary')}
       >
-        <Text style={[styles.ringValue, { color: ui.text }]}>{value}</Text>
-        <Text style={[styles.ringUnit, { color: ui.textSoft }]}>kcal</Text>
-      </View>
-      <Text style={[styles.ringLabel, { color: ui.text }]}>{label}</Text>
+        <Text style={[styles.navCircleIcon, { color: activeTab === 'diary' ? '#11172A' : '#E3E8F8' }]}>⌂</Text>
+      </TouchableOpacity>
+
+      <Text style={styles.bottomBarLabel}>Home</Text>
+
+      <TouchableOpacity style={styles.navCircle} onPress={onPlusPress}>
+        <Text style={styles.plusText}>+</Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -784,106 +829,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1,
   },
-  ringsRow: {
-    marginTop: 12,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  ringCol: {
-    alignItems: 'center',
-    flex: 1,
-  },
-  ring: {
-    width: 102,
-    height: 102,
-    borderRadius: 60,
-    borderWidth: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  ringValue: {
-    fontSize: 22,
-    fontWeight: '800',
-  },
-  ringUnit: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  ringLabel: {
-    marginTop: 8,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  waterTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  waterBar: {
-    borderRadius: 12,
-    height: 16,
-    marginVertical: 14,
-    overflow: 'hidden',
-  },
-  waterBarFill: {
-    height: '100%',
-  },
   linkText: {
     fontSize: 16,
     fontWeight: '800',
-  },
-  chartWrap: {
-    display: 'none',
-  },
-  chartLegendWrap: {
-    display: 'none',
-  },
-  legendItem: {
-    display: 'none',
-  },
-  legendSwatch: {
-    display: 'none',
-  },
-  legendText: {
-    display: 'none',
-  },
-  chartDateRange: {
-    display: 'none',
-  },
-  lineChartWrap: {
-    display: 'none',
-  },
-  yAxisWrap: {
-    display: 'none',
-  },
-  yAxisLabel: {
-    display: 'none',
-  },
-  lineChartStage: {
-    display: 'none',
-  },
-  gridLine: {
-    display: 'none',
-  },
-  lineChartPlot: {
-    display: 'none',
-  },
-  linePointsRow: {
-    display: 'none',
-  },
-  lineSegments: {
-    display: 'none',
-  },
-  lineSegment: {
-    display: 'none',
-  },
-  linePoint: {
-    display: 'none',
-  },
-  xAxisRow: {
-    display: 'none',
-  },
-  xAxisLabel: {
-    display: 'none',
   },
   addMenu: {
     position: 'absolute',
@@ -956,6 +904,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  presetMetaText: {
+    marginTop: 4,
+    fontSize: 12,
+    fontWeight: '500',
+  },
   inlineFormRow: {
     flexDirection: 'row',
     gap: 10,
@@ -979,6 +932,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '900',
   },
+  searchStatusText: {
+    marginTop: 8,
+    marginBottom: 2,
+    fontSize: 12,
+    fontWeight: '600',
+  },
   mealRow: {
     borderRadius: 16,
     paddingVertical: 18,
@@ -998,28 +957,112 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   mealInlineMenu: {
-    marginTop: 8,
-    borderWidth: 1,
-    borderRadius: 12,
-    overflow: 'hidden',
+    display: 'none',
   },
   mealInlineMenuItem: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
+    display: 'none',
   },
   mealInlineMenuText: {
-    fontSize: 15,
+    display: 'none',
+  },
+  calorieRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    marginTop: 14,
+  },
+  calorieValue: {
+    fontSize: 52,
+    lineHeight: 56,
+    fontWeight: '800',
+  },
+  calorieTarget: {
+    fontSize: 20,
     fontWeight: '700',
+    marginBottom: 8,
+    marginLeft: 4,
+  },
+  calorieTrack: {
+    marginTop: 14,
+    height: 8,
+    borderRadius: 999,
+    overflow: 'hidden',
+    backgroundColor: '#2B3148',
+  },
+  calorieTrackFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
+  metricCard: {
+    flex: 1,
+    minWidth: 0,
+    borderWidth: 1,
+    borderRadius: 18,
+    paddingHorizontal: 12,
+    paddingVertical: 14,
+  },
+  metricsGrid: {
+    gap: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  metricLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 10,
+  },
+  metricValueRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    flexShrink: 1,
+    flexWrap: 'wrap',
+  },
+  metricValue: {
+    fontSize: 24,
+    lineHeight: 28,
+    fontWeight: '800',
+    flexShrink: 1,
+  },
+  metricUnit: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginLeft: 4,
+    marginBottom: 2,
+  },
+  metricTarget: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginLeft: 4,
+    marginBottom: 2,
+    flexShrink: 1,
   },
   diaryFoodRow: {
-    marginTop: 8,
+    marginTop: 0,
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  diaryFoodSwipeWrap: {
+    marginTop: 8,
+    position: 'relative',
+  },
+  diaryFoodDeleteAction: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: 88,
+    borderRadius: 12,
+    backgroundColor: '#C7423A',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  diaryFoodDeleteText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
   diaryFoodInfo: {
     flex: 1,
@@ -1118,6 +1161,18 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  logExerciseBtn: {
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  logExerciseBtnText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
   searchBar: {
     borderRadius: 16,
     paddingVertical: 14,
@@ -1152,38 +1207,74 @@ const styles = StyleSheet.create({
   },
   bottomBar: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderTopWidth: 1,
+    left: 18,
+    right: 18,
+    bottom: 14,
+    backgroundColor: '#121417',
+    borderWidth: 1,
+    borderRadius: 999,
     paddingHorizontal: 10,
-    paddingTop: 8,
-    paddingBottom: 16,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowColor: '#000000',
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 9,
   },
-  tabMini: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  tabMiniText: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  plusWrap: {
-    width: 72,
-    alignItems: 'center',
-  },
-  plusBtn: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
+  navCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#1D212B',
     justifyContent: 'center',
     alignItems: 'center',
   },
+  navCircleActive: {
+    backgroundColor: '#F7F9FF',
+  },
+  navCircleIcon: {
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  bottomBarLabel: {
+    color: '#EEF2FF',
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
   plusText: {
-    color: '#11172A',
-    fontSize: 32,
+    color: '#EEF2FF',
+    fontSize: 24,
     fontWeight: '800',
+    marginTop: -1,
+  },
+  actionSheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 16,
+    paddingBottom: 92,
+  },
+  actionSheet: {
+    backgroundColor: '#151A26',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#2D3347',
+    overflow: 'hidden',
+  },
+  actionSheetButton: {
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#2A3147',
+  },
+  actionSheetButtonText: {
+    color: '#F1F4FF',
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center',
   },
 });

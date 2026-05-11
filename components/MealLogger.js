@@ -15,6 +15,7 @@ import {
 import RecipeBuilder from './RecipeBuilder';
 import { commonStyles, mealLoggerStyles } from '../utils/styles';
 import { useTheme } from '../contexts/ThemeContext';
+import { searchUsdaFoods } from '../services/usdaFoodDataCentral';
 
 export default function MealLogger({
   onMealAdded,
@@ -90,7 +91,7 @@ export default function MealLogger({
     setBarcodeScannerVisible(true);
   };
 
-  // Fetch nutrition data from API
+  // Fetch nutrition data from USDA FoodData Central API
   const searchFoods = async (query) => {
     if (!query.trim()) {
       setSearchResults([]);
@@ -99,23 +100,16 @@ export default function MealLogger({
 
     setLoading(true);
     try {
-      // Using Nutritionix API (free tier)
-      const response = await fetch('https://www.nutritionix.com/search?q=' + encodeURIComponent(query), {
-        method: 'GET',
-        headers: {
-          'x-app-id': 'a8f8c8f8',
-          'x-app-key': 'db8f5f8f8f8f8f8f8f8f8f8f8f8f8f8f',
-        },
-      });
-
-      // For demo purposes, using mock data since the actual API requires proper credentials
-      const mockResults = getMockFoodResults(query);
-      setSearchResults(mockResults);
+      const results = await searchUsdaFoods(query);
+      const normalizedResults = results.map((food, index) => ({
+        ...food,
+        id: `usda-${index}-${food.name}`,
+      }));
+      setSearchResults(normalizedResults);
     } catch (error) {
       console.error('Error searching foods:', error);
-      // Fallback to mock data
-      const mockResults = getMockFoodResults(query);
-      setSearchResults(mockResults);
+      setSearchResults([]);
+      Alert.alert('Search unavailable', 'Unable to fetch USDA foods right now.');
     }
     setLoading(false);
   };
